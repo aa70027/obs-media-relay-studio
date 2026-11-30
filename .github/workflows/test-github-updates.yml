@@ -1,0 +1,33 @@
+name: Verify Windows GitHub updater
+on:
+  push:
+    branches: [main]
+    paths:
+      - windows/TestGithubUpdates.cs
+      - windows/Updates.cs
+      - .github/workflows/test-github-updates.yml
+permissions:
+  contents: read
+jobs:
+  github-updater:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Compile the real .NET Framework updater
+        shell: pwsh
+        run: |
+          $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $compiler /nologo /target:exe /platform:x64 /out:TestGithubUpdates.exe /codepage:65001 `
+            /resource:windows\Translations.json,Translations.json /resource:windows\UpdatePublicKey.xml,UpdatePublicKey.xml `
+            /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.Security.dll `
+            windows\TestGithubUpdates.cs windows\Settings.cs windows\I18n.cs windows\Updates.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Updater compilation failed' }
+          '<?xml version="1.0"?><configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8"/></startup></configuration>' | Set-Content TestGithubUpdates.exe.config
+      - name: Download and verify the actual GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./TestGithubUpdates.exe
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub updater end-to-end check failed' }

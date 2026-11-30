@@ -10,6 +10,11 @@
     "sha256": "060f62bb32f88d8e05e81b0a688f0b0511b8d4dba4fe9d718b56030f5e0cae3a"
   },
   {
+    "path": ".github/workflows/test-github-updates.yml",
+    "bytes": 1523,
+    "sha256": "00d3debf0369d60893e2a5d048308359b247818929454a7fade5f69d31295bc0"
+  },
+  {
     "path": ".gitignore",
     "bytes": 374,
     "sha256": "74a396cb00f5b0793502e2ab32351fbdc0f47319704ca3d63ffa92b333fb0fc5"
@@ -398,6 +403,11 @@
     "path": "windows/TestFeatures.cs",
     "bytes": 5982,
     "sha256": "704dd9a5e3be3d3a1fd8defe60e7c11a0e1d23011f9e8f657a0cd9ed7e73d7d6"
+  },
+  {
+    "path": "windows/TestGithubUpdates.cs",
+    "bytes": 1346,
+    "sha256": "ce41814f39653586b66b2717791809bafc29890515cc52ad74c7a0d3ceb9a868"
   },
   {
     "path": "windows/TestLogs.cs",
