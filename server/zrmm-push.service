@@ -1,0 +1,23 @@
+[Unit]
+Description=ZRMM PWA live-start Web Push notifications
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zrmm-push
+Group=zrmm-push
+EnvironmentFile=/etc/zrmm-push.env
+ExecStart=/opt/zrmm-push/venv/bin/python /opt/zrmm-push/push_service.py
+Restart=on-failure
+RestartSec=3
+StateDirectory=zrmm-push
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

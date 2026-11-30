@@ -1,0 +1,21 @@
+[Unit]
+Description=ZRMM Studio HLS origin
+After=network.target
+
+[Service]
+Type=simple
+User=zrmm-studio
+Group=zrmm-studio
+EnvironmentFile=/etc/zrmm-studio.env
+ExecStart=/usr/bin/python3 /opt/zrmm-studio/studio.py
+Restart=on-failure
+RestartSec=3
+UMask=0027
+StateDirectory=zrmm-studio
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

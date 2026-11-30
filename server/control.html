@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مرکز کنترل استریم | ZRMM</title>
+<link rel="stylesheet" href="style.css">
+<main>
+  <header><div class="brand">ZRMM <span>LIVE STUDIO</span></div><a href="./">صفحه پخش</a></header>
+  <h1>مرکز کنترل استریم</h1>
+  <p id="connection" role="status"></p>
+  <div class="cards">
+    <section class="links"><h2>صدا</h2><div id="audio"></div></section>
+    <section class="links"><h2>تصویر</h2><div id="video"></div></section>
+  </div>
+  <form class="links" id="settings">
+    <label>بافر سرور (ثانیه) <input name="buffer" type="number" required min="10" max="900" placeholder="۱۲۰"></label>
+    <label>کلید مدیریت <input name="token" type="password" required autocomplete="off"></label>
+    <button>ذخیره</button><output id="result"></output>
+  </form>
+</main>
+<script>
+const names = {recording:'در حال ضبط', uploading:'در حال ارسال', stopped:'متوقف', paused:'مکث',
+  waiting:'در انتظار', error:'خطا', priority_audio:'در انتظار ارسال صدا', offline:'آفلاین'};
+const form = document.getElementById('settings');
+const result = document.getElementById('result');
+async function refresh() {
+  const connection = document.getElementById('connection');
+  try {
+    const response = await fetch('api/status', {cache:'no-store'});
+    if (!response.ok) throw new Error();
+    const status = await response.json();
+    const seen = status.last_contact ? new Date(status.last_contact * 1000).toLocaleTimeString('fa-IR') : '—';
+    connection.textContent = (status.connected ? 'فرستنده متصل است' : 'فرستنده آفلاین است') +
+      ' · آخرین ارتباط ' + seen + ' · بافر ' + status.buffer_seconds + ' ثانیه';
+    for (const track of ['audio','video']) {
+      const item = status[track];
+      const element = document.getElementById(track);
+      element.textContent = 'ضبط ' + (item.recording ? 'فعال' : 'غیرفعال') + ' · ارسال ' + (names[item.state] || '—') +
+        ' · صف ' + item.queue + ' · آخرین قطعه ' +
+        (item.last_received_age == null ? '—' : item.last_received_age + ' ثانیه پیش') +
+        (track === 'video' && status.frozen ? ' · تصویر فریز' : '');
+    }
+  } catch { connection.textContent = 'ارتباط با سرویس برقرار نیست'; }
+}
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    const response = await fetch('api/config', {method:'POST', cache:'no-store',
+      headers:{Authorization:'Bearer ' + form.elements.token.value, 'Content-Type':'application/json'},
+      body:JSON.stringify({buffer_seconds:Number(form.elements.buffer.value)})});
+    if (!response.ok) throw new Error();
+    result.textContent = 'ذخیره شد';
+    form.elements.token.value = '';
+    refresh();
+  } catch { result.textContent = 'ذخیره نشد. مقدار بافر و کلید را بررسی کنید.'; }
+});
+refresh();
+setInterval(refresh, 4000);
+</script>
+</html>

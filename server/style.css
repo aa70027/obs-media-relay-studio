@@ -1,0 +1,28 @@
+:root{color-scheme:dark;--bg:#101820;--panel:#172330;--line:#2a3b4c;--text:#eef6ff;--muted:#a8bbca;--accent:#a9ecd0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 "Segoe UI",Tahoma,sans-serif}
+main{max-width:1130px;padding:24px 24px 48px;margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:20px}
+.brand{direction:ltr;font-weight:850;letter-spacing:.08em;color:var(--accent)}
+.brand span{font-size:11px;color:var(--muted);margin-left:12px}
+a{color:var(--accent)}
+h1{font-size:clamp(27px,4vw,46px);margin:22px 0 15px}
+h2{font-size:17px;margin:0}
+p{margin:0;color:var(--muted)}
+.screen,.links{border:1px solid var(--line);background:var(--panel);border-radius:18px;overflow:hidden}
+video{width:100%;display:block;aspect-ratio:16/9;background:#070b10}
+#message{padding:14px 18px 0}
+.toolbar,.links{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px}
+.toolbar button{margin-inline-start:auto}
+.links{margin-top:16px}
+.links input[readonly]{flex:1;min-width:180px}
+button,select,input{font:inherit;color:var(--text);border:1px solid var(--line);background:#233448;border-radius:8px;padding:7px 12px}
+button{cursor:pointer;background:var(--accent);color:#142a23;font-weight:700}
+.download{background:var(--accent);color:#142a23;padding:9px 18px;border-radius:8px;text-decoration:none;font-weight:700}
+.error-panel{display:block}.error-table-wrap{max-height:540px;overflow:auto;margin-top:12px}
+.error-table{width:100%;border-collapse:collapse;font-size:13px}
+.error-table th,.error-table td{text-align:right;vertical-align:top;padding:10px;border-bottom:1px solid var(--line)}
+.error-table th{position:sticky;top:0;background:var(--panel)}
+.error-table td:last-child{direction:ltr;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;min-width:260px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(265px,1fr));gap:15px}
+@media(max-width:620px){main{padding:15px}.toolbar button{margin-inline-start:0}.links>div{width:100%}}

@@ -1,0 +1,18 @@
+.zrmm-app-dialog{box-sizing:border-box;width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;padding:30px;border:1px solid #d8c48c66;border-radius:25px;background:linear-gradient(145deg,#163c2b,#071e15);color:#f5f1e3;font-family:Vazirmatn,Tahoma,sans-serif;box-shadow:0 30px 100px #0008;text-align:right;line-height:1.9}
+.zrmm-app-dialog::backdrop{background:#03120dc9;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.zrmm-app-dialog-icon{height:66px;width:66px;border:1px solid #e5d19a55;border-radius:20px;background:linear-gradient(145deg,#d8c28b22,#d8c28b08);display:grid;place-items:center;margin-bottom:22px;color:#e8d39a}
+.zrmm-app-dialog svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.zrmm-app-dialog h2{font-size:20px;margin:0 0 12px;color:#fff7e0}
+.zrmm-app-dialog-text{white-space:pre-line;font-size:15px;line-height:2.1;margin:0 0 14px}
+.zrmm-app-dialog-hint{font-size:12px;line-height:2;color:#bfd0c2;margin:0 0 22px}
+.zrmm-app-dialog-actions{display:flex;flex-wrap:wrap;gap:10px}
+.zrmm-app-dialog-actions button{font:inherit;font-size:13px;cursor:pointer;border-radius:12px;padding:11px 16px;min-height:44px;flex:1;white-space:normal}
+.zrmm-app-primary{border:1px solid #e0cb96;background:linear-gradient(110deg,#e8d9ad,#bba16a);color:#163326;font-weight:700!important}
+.zrmm-app-secondary{border:1px solid #bfd2bd44;background:#ffffff05;color:#e4ede1}
+.zrmm-app-dialog button:focus-visible,.zrmm-push-float:focus-visible{outline:3px solid #f1d693;outline-offset:3px}
+.zrmm-app-toast{position:fixed;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100vw - 32px);z-index:2147483646;background:#123b28f5;color:#fcf4db;border:1px solid #cbb47888;border-radius:14px;padding:13px 20px;box-shadow:0 12px 50px #0006;direction:rtl;font:13px/1.9 Vazirmatn,Tahoma,sans-serif;text-align:right}
+.zrmm-app-toast[hidden]{display:none!important}
+.zrmm-push-float{position:fixed;bottom:24px;right:24px;z-index:800;width:46px;height:46px;display:grid;place-items:center;background:#103824;color:#e0ce99;border:1px solid #c9b57e66;border-radius:15px;box-shadow:0 8px 25px #0004;cursor:pointer}
+.zrmm-push-float svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:480px){.zrmm-app-dialog{padding:24px}.zrmm-app-dialog h2{font-size:18px}.zrmm-app-dialog-text{font-size:14px}.zrmm-push-float{right:15px;bottom:18px}}
+@media(prefers-reduced-motion:reduce){.zrmm-app-dialog,.zrmm-app-toast{scroll-behavior:auto}}

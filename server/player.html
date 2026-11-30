@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111922">
+<title>پخش زنده تصویری | ZRMM</title>
+<link rel="stylesheet" href="style.css">
+<main>
+  <header><div class="brand">ZRMM <span>LIVE STUDIO</span></div><a href="/live/radio.php">رادیو</a></header>
+  <h1>پخش زنده تصویری</h1>
+  <section class="screen" aria-label="پخش‌کننده">
+    <video id="video" controls playsinline preload="metadata" aria-label="ویدئوی زنده"></video>
+    <p id="message" role="status">در حال بررسی پخش زنده…</p>
+    <div class="toolbar">
+      <label>کیفیت <select id="quality" aria-label="کیفیت تصویر"><option value="-1">خودکار</option></select></label>
+      <span id="current"></span>
+      <button id="live" type="button">بازگشت به پخش زنده</button>
+    </div>
+  </section>
+  <section class="links">
+    <div><h2>تماشا در VLC</h2><p>پیوند را در بخش باز کردن پخش شبکهٔ VLC وارد کنید.</p></div>
+    <input id="vlc" dir="ltr" readonly aria-label="پیوند HLS برای VLC">
+    <button id="copy" type="button">کپی پیوند</button>
+  </section>
+  <p id="linkExpiry"></p>
+</main>
+<script src="/live/assets/vendor/hls.min.js"></script>
+<script src="player.js" defer></script>
+</html>

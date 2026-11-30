@@ -1,0 +1,26 @@
+.build/
+dist/
+__pycache__/
+*.pyc
+*.pfx
+*.pem
+*.key
+
+# Local credentials and generated media/state
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.db
+*.log
+settings.json
+studio-control.json
+Queue/
+logs/
+releases/
+*.ts
+*.m3u8
+*.mp4
+*private*.xml
+release-key*.xml

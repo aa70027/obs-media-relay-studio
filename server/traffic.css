@@ -1,0 +1,27 @@
+.traffic-body{padding:10px;min-height:100vh;background:var(--bg);font-size:13px}
+.traffic-body .card{margin:0 0 12px;padding:16px;border-radius:16px}
+.traffic-toolbar,.traffic-chart-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.traffic-toolbar h1,.traffic-chart-head h2{font-size:16px;margin:0 0 6px}
+.traffic-toolbar p{color:var(--muted);font-size:12px;margin:0}
+.traffic-toolbar label{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+.traffic-toolbar select{width:auto;min-width:110px;padding:7px 10px;margin:0}
+.traffic-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.traffic-metrics>div{background:#ffffff04;border:1px solid var(--border);border-radius:12px;padding:12px}
+.traffic-metrics span,.traffic-metrics small{display:block;color:var(--muted);font-size:11px}
+.traffic-metrics strong{display:block;font-size:24px;margin:7px 0;color:#e5f7ef;direction:ltr;text-align:right;white-space:nowrap}
+.traffic-metrics small{font-size:10px}
+.traffic-summary th,.traffic-summary td{padding:10px 8px;font-size:12px;white-space:nowrap}
+.traffic-chart-head>span{font-size:11px;color:var(--muted)}
+.traffic-legend{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 12px}
+.dev-chart-toggle{display:flex;align-items:center;gap:8px;border:1px solid var(--border);background:#fff;color:#000;border-radius:999px;padding:7px 10px;cursor:pointer;font-size:12px}
+.dev-chart-toggle[aria-pressed=false]{opacity:.5;background:#f8fafc}
+.dev-chart-toggle i{width:12px;height:12px;border-radius:50%;display:block;border:1px solid #64748b44}
+.dev-chart-shell{position:relative;direction:ltr}
+#trafficChart{display:block;background:linear-gradient(180deg,rgba(15,23,42,.03),rgba(15,23,42,.01));border:1px solid var(--border);border-radius:16px;touch-action:pan-y}
+.dev-chart-tooltip{position:absolute;z-index:5;pointer-events:none;padding:10px 12px;border:1px solid #64748b88;background:#0b1221f5;color:#e5e7eb;border-radius:12px;min-width:200px;box-shadow:0 12px 30px #0005;direction:rtl;font-size:12px}
+.dev-chart-tooltip strong{display:block;margin-bottom:7px;color:#fff;font-size:11px}
+.dev-chart-tooltip>div{display:flex;justify-content:space-between;align-items:center;gap:20px;margin:4px 0}
+.dev-chart-tooltip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-left:6px}
+.traffic-explanation{font-size:11px;color:var(--muted);line-height:1.9;margin-top:14px}
+#trafficNotice{font-size:11px;color:#facc15;line-height:1.8;margin-bottom:0}
+@media(max-width:520px){.traffic-metrics{grid-template-columns:1fr}.traffic-metrics>div{display:grid;grid-template-columns:1fr auto;gap:6px}.traffic-metrics strong{font-size:21px;grid-column:2;grid-row:1/3;margin:0;align-self:center}.traffic-metrics small{grid-column:1}.traffic-body{padding:6px}.traffic-body .card{padding:12px}.traffic-toolbar label{width:100%}}

@@ -1,0 +1,357 @@
+[
+  {
+    "path": ".gitignore",
+    "bytes": 286,
+    "sha256": "cbb801aba49fdaf0d9891d859242fc8e3f104040902de8252c43ede96e30c897"
+  },
+  {
+    "path": "IMPORT-NOTES.json",
+    "bytes": 3271,
+    "sha256": "968d1cb3bfffb07268da6523f8fa4a9c6133bc12c8b098d1ff9be75ba6f92d2a"
+  },
+  {
+    "path": "README.md",
+    "bytes": 19616,
+    "sha256": "9fa1f2998a8a425f40e9788a6890af64d875eae2ce9b86d956df45ff62da2f77"
+  },
+  {
+    "path": "docs/ORIGINAL-ZRMM-README.fa.md",
+    "bytes": 16800,
+    "sha256": "c55f23d40883882b593fd2ae2c7e237f2000218481ce0a90f5c69876631d142a"
+  },
+  {
+    "path": "server/bridge-site.py",
+    "bytes": 3462,
+    "sha256": "0e86543276ef1fb8056887d2c98589532e40d9bf2a2feaaa0f4b9eaf7c7717f1"
+  },
+  {
+    "path": "server/configure-nginx.py",
+    "bytes": 565,
+    "sha256": "4458a4517b4145c7ac2fa3f10f8506692623a7ae337980e0d817450e092dba51"
+  },
+  {
+    "path": "server/control.html",
+    "bytes": 3192,
+    "sha256": "490fb5f62d3fa0510d807cad53f44d8789d4e6b1c2eca9e845b839f1c7ee14bd"
+  },
+  {
+    "path": "server/install.sh",
+    "bytes": 5509,
+    "sha256": "a81efd85a2b935a8506d1ca72f80b39569ed7d2920c96ad1993d5181190c6b21"
+  },
+  {
+    "path": "server/nginx-zrmm-pwa.conf",
+    "bytes": 398,
+    "sha256": "6d6e42e53cd7b201bd119f489ebc452b7e99a26be0ede42718aba88b6524f2c9"
+  },
+  {
+    "path": "server/nginx-zrmm-studio.conf",
+    "bytes": 1333,
+    "sha256": "47d49d12c654a2dc45ad9fc60caa5426fb0b248cc25e53a069ac14dfb0f300d5"
+  },
+  {
+    "path": "server/patch-pwa-site.py",
+    "bytes": 1429,
+    "sha256": "bf0c24f6923ae8d1366c888bc3590ad55cb6fe1f7caf8dfe079103fa140694ef"
+  },
+  {
+    "path": "server/player.html",
+    "bytes": 1434,
+    "sha256": "35e8a690d70d007f458ba34dc21d94c603f8494311ec2eb7b03615e7ef4b6ca1"
+  },
+  {
+    "path": "server/player.js",
+    "bytes": 4052,
+    "sha256": "1fbedcf8163fd9b47c3c077656d8e6e1eca4c2cb38ee1b2cd4c8ae824840927b"
+  },
+  {
+    "path": "server/push-api.php",
+    "bytes": 2149,
+    "sha256": "01cf5310f55a8ac5adf192c2fc44a632c0af52cca8a3dee12ec182f29f1d589a"
+  },
+  {
+    "path": "server/push-client.php",
+    "bytes": 1173,
+    "sha256": "c0a71b372213276619bd9790abefa494ae8bdf930e909f732093b08eaf015d5b"
+  },
+  {
+    "path": "server/push-requirements.lock.txt",
+    "bytes": 349,
+    "sha256": "489ab3e92ed6b4702f26b77d4818f26a0c1a7b4115fcdcb106d24a86617ded4d"
+  },
+  {
+    "path": "server/push-requirements.txt",
+    "bytes": 17,
+    "sha256": "cfb28efaed3e90cf36291780c1e5c500feab0f7c722b7330a325f61a272b978f"
+  },
+  {
+    "path": "server/push-settings.php",
+    "bytes": 3190,
+    "sha256": "74a98ee2dc112a6130bf0878cd934819eb563cfdc94a60086172784b0fda8af3"
+  },
+  {
+    "path": "server/push_service.py",
+    "bytes": 18147,
+    "sha256": "8377641c62af20f1eafa5c25de23028faedfa3362138d04f4d05d8dc263754b0"
+  },
+  {
+    "path": "server/radio-control-api.php",
+    "bytes": 1422,
+    "sha256": "e4482aa55af45e1c91dfabf05e519f6e829e2ac681b5cfeb57329b8687cada42"
+  },
+  {
+    "path": "server/radio-player.css",
+    "bytes": 1582,
+    "sha256": "b53ee53f33e4255d2d6de3e04038dcf0a9964cdb6d67cf2e40f5ff7f22260d97"
+  },
+  {
+    "path": "server/radio-player.js",
+    "bytes": 7740,
+    "sha256": "8a815b10327b9df306fcd15140682bd36461dd669f7e0261a969b305829603d4"
+  },
+  {
+    "path": "server/radio-studio-status.php",
+    "bytes": 885,
+    "sha256": "d5cb09ce2e2e31ba5c32df4880d3a5c5c6f7aa61a2991c4f7c96f35304d251ad"
+  },
+  {
+    "path": "server/radio-studio-stream.php",
+    "bytes": 1034,
+    "sha256": "0e12cc8c1e5e63fa09b4a36a27c99f02a5f7c9d6a76bcb2d342aa29594f6a73c"
+  },
+  {
+    "path": "server/site-monitor.js",
+    "bytes": 5652,
+    "sha256": "478ba86bf7431e02e6b72b95597545d7cb4ab5be6ab59f2fff246440c05971ea"
+  },
+  {
+    "path": "server/studio-admin.php",
+    "bytes": 1359,
+    "sha256": "013a3c35ae9db1c9429c79bff2dedb0d050f2efadce5f74dd31dcf83364e851e"
+  },
+  {
+    "path": "server/studio-control.php",
+    "bytes": 6488,
+    "sha256": "908a7513058a77916b850bca3d5b71b7a5404c3ccc30315f5f6613639b344e95"
+  },
+  {
+    "path": "server/studio-download.php",
+    "bytes": 1113,
+    "sha256": "4de82ba19119fe5b11025e6c1983e790dd4e87d96fd9de7dbd5bb92d6b167c43"
+  },
+  {
+    "path": "server/studio-radio-ui.php",
+    "bytes": 367,
+    "sha256": "66c52e7cdebc6fec4b9a56cdae18263abbb24760dc5d2b0089335592779d214c"
+  },
+  {
+    "path": "server/studio-traffic.php",
+    "bytes": 3686,
+    "sha256": "971d94f9a05ac4180040c9952638d8b3b769bef14364a563dd4fbec647bc791b"
+  },
+  {
+    "path": "server/studio.py",
+    "bytes": 36112,
+    "sha256": "aed9bfa1a569424d33cf78c8380ae88a65193d97e6cda349021a8fa4ffa0e8e0"
+  },
+  {
+    "path": "server/style.css",
+    "bytes": 2093,
+    "sha256": "73e772f9fc453f2fb28c490e6136d863471c3b3901c5349393723aafebfd5663"
+  },
+  {
+    "path": "server/test_controls.py",
+    "bytes": 5141,
+    "sha256": "90d54846022dd374f4431c4d2b9c6f31851e2ef5bd526a4becb7b77e4673e5df"
+  },
+  {
+    "path": "server/test_errors.py",
+    "bytes": 3798,
+    "sha256": "108875eb251a0569ba009be756f6bf12148ece5093ca13ebbfe25d669a20822a"
+  },
+  {
+    "path": "server/test_origin.py",
+    "bytes": 5512,
+    "sha256": "49e96976005171e4ebe0802feb9856e4134466122601a3cbbf84eda72dd92fea"
+  },
+  {
+    "path": "server/test_push.py",
+    "bytes": 5759,
+    "sha256": "40367ea557598f989e161bd9758f4b748008dee34fb1827725fe925c585bbc5d"
+  },
+  {
+    "path": "server/test_push_sw.js",
+    "bytes": 1340,
+    "sha256": "20ced9178ddb7364318fe9ea81d138e14d1164b9bd160e94f993ecd0ec703807"
+  },
+  {
+    "path": "server/test_pwa_client.js",
+    "bytes": 5462,
+    "sha256": "f6b67f5ef1928322b1237d1464983117542ebf29abcef79381756ca9b2ca20a0"
+  },
+  {
+    "path": "server/test_traffic.py",
+    "bytes": 4552,
+    "sha256": "74d10e7fa622edad4b53e61fdbe408d8f7d841a3a249f88889c693422fbf9a33"
+  },
+  {
+    "path": "server/traffic.css",
+    "bytes": 2922,
+    "sha256": "def475efe4f7ace500798d2280564dc76fb79d6cccae5f7a41a011bca771e4da"
+  },
+  {
+    "path": "server/traffic.js",
+    "bytes": 7298,
+    "sha256": "04826b4fc2ea4a18dbe1780a288ecd4704b6e00f5e0d5131772b95ebcfe9e1d7"
+  },
+  {
+    "path": "server/traffic.py",
+    "bytes": 5664,
+    "sha256": "4d0b0cf1dc952e01921de3d4b6da2ec4bde0ec4eaaf2fdc09951caecc29bf96b"
+  },
+  {
+    "path": "server/transport.py",
+    "bytes": 1141,
+    "sha256": "5fbe70d1d57f390a2f9b2db3cb7a0e8edb6ffd8a6b5cd24398261c5596381fd6"
+  },
+  {
+    "path": "server/upgrade-site.py",
+    "bytes": 1664,
+    "sha256": "939e78a7ccdc93fb0022529eddacf2396597405edab1c15e0172b6856e20a3a5"
+  },
+  {
+    "path": "server/zrmm-push.service",
+    "bytes": 495,
+    "sha256": "dacdfb80f5754700a3b87fdbcf5ccaeab90e788520015bfc201282b6c4289f07"
+  },
+  {
+    "path": "server/zrmm-studio.service",
+    "bytes": 392,
+    "sha256": "a23398fe0c990f9545a98c033309b0941d8c62335f4cb131b62f13d54eea3332"
+  },
+  {
+    "path": "site/home.css",
+    "bytes": 8644,
+    "sha256": "39d060d4b657edf9f95fa6f31a94011c34afbe0ce5e98d20c38615f71be828a3"
+  },
+  {
+    "path": "site/index.html",
+    "bytes": 4954,
+    "sha256": "dad47105095aaf4653378dcba1cc8b370656257e3b8a7e7b4d841804675f82b9"
+  },
+  {
+    "path": "site/pwa-app.css",
+    "bytes": 2685,
+    "sha256": "81f80c7337a32bb634c1258fd9d1053d07f8406a2ac3b69651963af31cfeda0c"
+  },
+  {
+    "path": "site/pwa.js",
+    "bytes": 13393,
+    "sha256": "a4b95d8bce7a7aaa2f5f29b98f03f16740d53c64669839af0f0deeb74c600cf7"
+  },
+  {
+    "path": "site/pwa/index.php",
+    "bytes": 302,
+    "sha256": "2a18859e69e463648828d9cc54a668f84dd18da86ce8c8671473187e4a48976e"
+  },
+  {
+    "path": "site/site.webmanifest",
+    "bytes": 1210,
+    "sha256": "d868aada81451e08a4a941b68aced4a87155f75ece33e9c9c2a31c33a4ab198a"
+  },
+  {
+    "path": "site/sw.js",
+    "bytes": 2291,
+    "sha256": "ef00ca8f333ec48c180bf07f434b521ba1a34e43dbfca8c4597c7d604c92134a"
+  },
+  {
+    "path": "windows/RemoteCommand.cs",
+    "bytes": 913,
+    "sha256": "79866e0f01a9e889904f83e2cf0dfdffcfe1948f805e3c467fdf69a8eb4437bf"
+  },
+  {
+    "path": "windows/Setup.cs",
+    "bytes": 17090,
+    "sha256": "b4d973bbd15ea17f2c27f56ed53e28401d92d8fa31a0825c64eae1c6dd1c478d"
+  },
+  {
+    "path": "windows/SetupLauncher.c",
+    "bytes": 11739,
+    "sha256": "610f26e313047cd652659fc3aee11466f64ff8e86544d8e50d7eb05a14361bc8"
+  },
+  {
+    "path": "windows/StartupDiagnostics.cs",
+    "bytes": 3475,
+    "sha256": "91c7c5a379d63be5d97e36d4152bfef22323eb612e0e1ba31446d477816ccbf2"
+  },
+  {
+    "path": "windows/StudioEngine.cs",
+    "bytes": 43319,
+    "sha256": "ec7209368c0b5a78c7513ec5dcb5a9f8a9faa5538a9e9e38f6272f4d2e1e8c5e"
+  },
+  {
+    "path": "windows/StudioForm.cs",
+    "bytes": 41328,
+    "sha256": "41b179c2ef7a5cdfd80b299a2276090efde1864c43397c0ef58c2aff3522f1be"
+  },
+  {
+    "path": "windows/StudioLogs.cs",
+    "bytes": 8003,
+    "sha256": "24767a5023e0012f37dd60fdf873c6391efb7dc3b67f216ee6080bef7a899911"
+  },
+  {
+    "path": "windows/TestCapture.cs",
+    "bytes": 1960,
+    "sha256": "410f28c284b20f643761c0e17ba06426ad648eaa0d6ad62f33a53b4efd8bee2b"
+  },
+  {
+    "path": "windows/TestLogs.cs",
+    "bytes": 2934,
+    "sha256": "80cdaeadf88c488f010b85dec500383232f3172f37d06c8a3b36a51a842eb61a"
+  },
+  {
+    "path": "windows/TestRemote.cs",
+    "bytes": 1462,
+    "sha256": "ea42a02306ecb4694e3361605fdaab8f4263066884a0389ef900874deb7ee7f6"
+  },
+  {
+    "path": "windows/TestStartup.cs",
+    "bytes": 3483,
+    "sha256": "b524b8a2a7a3289a065181e82a50ee4178668a8125c54bb8e64785c7eb2b79bf"
+  },
+  {
+    "path": "windows/Updates.cs",
+    "bytes": 4468,
+    "sha256": "27f27fd1d76c40158900909473c170f0c203475639e67af79ee3f01bf3ffe421"
+  },
+  {
+    "path": "windows/app.manifest",
+    "bytes": 744,
+    "sha256": "677e4a724c30be4fbde20966d8315e5e76ebaa99d46c1e15a85245f2c307ae74"
+  },
+  {
+    "path": "windows/assets/generate_icon.py",
+    "bytes": 2520,
+    "sha256": "1e168b458533c23d9cbd0ee8f2d75249e8e7710f6941a1a2006e371bba80996f"
+  },
+  {
+    "path": "windows/assets/studio.ico",
+    "bytes": 372526,
+    "sha256": "7a95c7b83fe90c8c18a7e0045b9da15e4f7c1dedcd20d7f15d29cc1ef097f914"
+  },
+  {
+    "path": "windows/build.ps1",
+    "bytes": 8689,
+    "sha256": "daa9bff6538bd10edde5da9c240a447f1991705b0ee4bb09f12fb87ef5e45b1d"
+  },
+  {
+    "path": "windows/mediamtx.yml",
+    "bytes": 153,
+    "sha256": "aa2db6cad3df11b2b02140ebba06a39c7bc2ae1a30c39091f303ee1302dfbe2b"
+  },
+  {
+    "path": "windows/test_launcher.py",
+    "bytes": 3145,
+    "sha256": "630f382a9d09643ab9a96d9efa5cf67a818106b5bfe0e423dddacb75b771734c"
+  }
+]

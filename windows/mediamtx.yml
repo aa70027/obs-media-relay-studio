@@ -1,0 +1,11 @@
+logLevel: warn
+rtsp: false
+rtmp: true
+rtmpAddress: 127.0.0.1:1935
+hls: false
+webrtc: false
+srt: false
+moq: false
+paths:
+  program:
+    source: publisher

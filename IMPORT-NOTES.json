@@ -1,0 +1,83 @@
+{
+  "project": "OBS Media Relay Studio",
+  "repositoryName": "obs-media-relay-studio",
+  "originalProduct": "ZRMM Studio",
+  "preparedAt": "2026-11-29",
+  "referenceWindowsVersion": "1.1.2",
+  "sourceScope": [
+    "Windows C# sender/updater/installer and C launcher source",
+    "Python origin, traffic and push service source",
+    "PHP, Nginx and systemd integration",
+    "Site/PWA source",
+    "Original tests and original Persian operational guide"
+  ],
+  "modifications": [
+    "Added Persian, English and Arabic README with use cases, setup and limitations",
+    "Preserved previous README at docs/ORIGINAL-ZRMM-README.fa.md",
+    "Extended .gitignore to exclude runtime data and local credentials",
+    "Added import notes and checksum manifest"
+  ],
+  "excluded": [
+    ".git/",
+    ".build/",
+    "dist/",
+    "third-party FFmpeg/MediaMTX executables",
+    "private signing keys",
+    "production credentials",
+    "runtime databases and queue/media/log files"
+  ],
+  "validation": {
+    "pythonAstFiles": 15,
+    "credentialPatternScan": "No selected file matched private-key, common token or known server credential patterns.",
+    "checks": [
+      {
+        "name": "server_controls",
+        "status": "passed",
+        "exitCode": 0,
+        "summary": "PASS: protected downloads, Tehran midnight expiry, signed HLS, command delivery, targeting, acknowledgment and expiry"
+      },
+      {
+        "name": "server_traffic",
+        "status": "passed",
+        "exitCode": 0,
+        "summary": "PASS: exact buckets, independent audio/video, complete seconds, zero vs unknown, encoded bitrate, restart history PASS: authenticated metrics and live byte accounting while the upload request is still incomplete"
+      },
+      {
+        "name": "media_origin",
+        "status": "passed",
+        "exitCode": 0,
+        "summary": "PASS: authorization, 120-second default, expiration, retries, HLS levels, audio during freeze, late video, synchronized recovery"
+      },
+      {
+        "name": "push_service_worker",
+        "status": "passed",
+        "exitCode": 0,
+        "summary": "PASS: visible push, safe fixed destination, RTL notification and click opens actual live page"
+      },
+      {
+        "name": "pwa_client",
+        "status": "passed",
+        "exitCode": 0,
+        "summary": "PASS: detected install/open actions, no install in PWA, old app redirect, exact consent copy, native permission only after click, registration while sending disabled, iOS and denied-permission paths"
+      }
+    ],
+    "notRun": [
+      {
+        "name": "server/test_push.py",
+        "reason": "cryptography/pywebpush are not installed in the selected embedded interpreter."
+      },
+      {
+        "name": "Windows build and startup tests",
+        "reason": "Source publication only; compiled installer was not rebuilt or re-signed."
+      },
+      {
+        "name": "PHP syntax and live deployment",
+        "reason": "No local PHP executable; no changes or tests against the production site were performed."
+      }
+    ],
+    "notes": "Python integration tests were run in temporary directories with server/ explicitly added to sys.path for the isolated embedded interpreter."
+  },
+  "sourceProjectChanged": false,
+  "liveServicesChanged": false
+}
+

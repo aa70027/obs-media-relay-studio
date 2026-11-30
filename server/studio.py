@@ -1,0 +1,632 @@
+"""ZRMM Studio origin. Run behind the site's HTTPS reverse proxy."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager, suppress
+from datetime import datetime, timezone, timedelta
+import hashlib
+import hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+from urllib.parse import urlsplit
+from transport import continue_transport
+from traffic import TrafficMeter
+
+
+LEVELS = {"720": (1280, 720, 2800), "480": (854, 480, 1200), "360": (640, 360, 550)}
+MEDIA = re.compile(r"(?:master|720|480|360|radio)(?:-d[0-9]+)?\.m3u8|(?:720|480|360|radio)-[0-9]+\.ts")
+TRACKS = ("audio", "video")
+DURATIONS = (2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30)
+
+
+class Origin:
+    def __init__(self, root, token, ffmpeg, releases, control_token=None, link_secret=None):
+        self.root, self.token, self.ffmpeg, self.releases = root, token, ffmpeg, releases
+        self.control_token = control_token or token
+        self.link_secret = link_secret or hashlib.sha256((self.control_token + "/view").encode()).hexdigest()
+        self.spool, self.media = root / "spool", root / "media"
+        for folder in (self.spool, self.media):
+            folder.mkdir(parents=True, exist_ok=True)
+        self.db = root / "studio.sqlite3"
+        with self.connection() as db:
+            db.executescript("""
+                PRAGMA journal_mode=WAL;
+                CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+                CREATE TABLE IF NOT EXISTS uploads (
+                    track TEXT, stamp INTEGER, duration INTEGER, filename TEXT,
+                    digest TEXT, received INTEGER, PRIMARY KEY(track, stamp));
+                CREATE TABLE IF NOT EXISTS published (
+                    seq INTEGER PRIMARY KEY, stamp INTEGER UNIQUE, duration INTEGER,
+                    video TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS error_logs (
+                    serial INTEGER PRIMARY KEY AUTOINCREMENT,
+                    uid TEXT UNIQUE NOT NULL, occurred TEXT NOT NULL, received INTEGER NOT NULL,
+                    source TEXT NOT NULL, version TEXT NOT NULL, message TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS error_receipts (uid TEXT PRIMARY KEY, received INTEGER NOT NULL);
+                CREATE TABLE IF NOT EXISTS commands (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, client TEXT NOT NULL, action TEXT NOT NULL,
+                    created INTEGER NOT NULL, state TEXT NOT NULL, result TEXT NOT NULL DEFAULT '');
+            """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(published)")}
+            if "discontinuity" not in columns:
+                db.execute("ALTER TABLE published ADD COLUMN discontinuity INTEGER NOT NULL DEFAULT 1")
+            if "transport" not in columns:
+                db.execute("ALTER TABLE published ADD COLUMN transport INTEGER NOT NULL DEFAULT 1")
+        self.target_duration = 5
+        self.traffic = TrafficMeter(self.db)
+        self.write_playlists()
+
+    @contextmanager
+    def connection(self):
+        db = sqlite3.connect(self.db, timeout=10)
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def get(self, key, fallback):
+        with self.connection() as db:
+            row = db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+        return json.loads(row[0]) if row else fallback
+
+    def set(self, key, value):
+        with self.connection() as db:
+            db.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (key, json.dumps(value)))
+
+    def buffer(self):
+        return self.get("buffer", 120)
+
+    def record_errors(self, entries):
+        if not isinstance(entries, list) or not 1 <= len(entries) <= 10:
+            raise ValueError("Expected 1–10 error entries")
+        cleaned = []
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("level") != "error":
+                raise ValueError("Expected error entries")
+            uid, occurred = entry.get("id"), entry.get("time")
+            if not isinstance(uid, str) or not re.fullmatch(r"[a-fA-F0-9]{32}", uid):
+                raise ValueError("Invalid error id")
+            if not isinstance(occurred, str) or len(occurred) > 64:
+                raise ValueError("Invalid error time")
+            parsed = datetime.fromisoformat(occurred.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                raise ValueError("Error time must include timezone")
+            values = []
+            for name, limit in (("source", 64), ("version", 32), ("message", 2000)):
+                value = entry.get(name, "")
+                if not isinstance(value, str):
+                    raise ValueError("Invalid error field")
+                value = value.replace(self.token, "[redacted]").replace(self.control_token, "[redacted]")
+                value = re.sub(r"(?i)(Bearer\s+)\S+", r"\1[redacted]", value)
+                value = re.sub(r'(?i)((?:password|token|secret|stream[_ -]?key)\s*[:=]\s*)(?:"[^"]*"|\S+)',
+                               r"\1[redacted]", value)
+                values.append(value.replace("\r", " ").replace("\n", " ")[:limit])
+            cleaned.append((uid, parsed.astimezone(timezone.utc).isoformat(), *values))
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for uid, occurred, source, version, message in cleaned:
+                inserted = db.execute("INSERT OR IGNORE INTO error_receipts VALUES (?, ?)", (uid, int(time.time())))
+                if inserted.rowcount:
+                    db.execute("INSERT INTO error_logs (uid,occurred,received,source,version,message) "
+                               "VALUES (?, ?, ?, ?, ?, ?)",
+                               (uid, occurred, int(time.time()), source, version, message))
+            db.execute("DELETE FROM error_logs WHERE serial NOT IN "
+                       "(SELECT serial FROM error_logs ORDER BY serial DESC LIMIT 500)")
+            db.execute("DELETE FROM error_receipts WHERE rowid NOT IN "
+                       "(SELECT rowid FROM error_receipts ORDER BY rowid DESC LIMIT 2000)")
+        return [entry[0] for entry in cleaned]
+
+    def errors(self):
+        with self.connection() as db:
+            rows = db.execute("SELECT uid,occurred,received,source,version,message FROM error_logs "
+                              "ORDER BY serial DESC LIMIT 500").fetchall()
+        return [dict(zip(("id", "time", "received", "source", "version", "message"), row)) for row in rows]
+
+    def log_error(self, source, error):
+        detail = str(error)
+        if isinstance(error, subprocess.CalledProcessError) and error.stderr:
+            detail = error.stderr.decode("utf-8", errors="replace")[-2000:]
+        entry = {"id": uuid.uuid4().hex, "time": datetime.now(timezone.utc).isoformat(), "level": "error",
+                 "source": "server/" + source, "version": "1.1.0", "message": detail}
+        self.record_errors([entry])
+        print(f"{source}: {entry['message']}", flush=True)
+
+    def store(self, track, stamp, duration, content):
+        now = int(time.time())
+        if stamp <= now - self.buffer() - 30:
+            return {"accepted": False, "reason": "expired"}
+        digest = hashlib.sha256(content).hexdigest()
+        filename = f"{track}-{stamp}-{digest[:16]}.ts"
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT digest FROM uploads WHERE track=? AND stamp=?",
+                             (track, stamp)).fetchone()
+            if row:
+                if hmac.compare_digest(row[0], digest):
+                    return {"accepted": True, "duplicate": True}
+                raise ValueError("Different segment already received for this slot")
+            row = db.execute("SELECT MAX(stamp + duration) FROM published").fetchone()
+            if row[0] is not None and stamp < row[0]:
+                return {"accepted": False, "reason": "published"}
+            atomic(self.spool / filename, content)
+            db.execute("INSERT INTO uploads VALUES (?, ?, ?, ?, ?, ?)",
+                       (track, stamp, duration, filename, digest, now))
+        self.traffic.segment(track, len(content), duration)
+        return {"accepted": True}
+
+    def write_playlists(self):
+        with self.connection() as db:
+            rows = db.execute("SELECT seq,stamp,duration,discontinuity,transport FROM published "
+                              "ORDER BY seq DESC LIMIT 180").fetchall()[::-1]
+            if rows:
+                # A new target duration has its own playlist URI. Keep each rendition internally consistent.
+                last_duration, last_transport = rows[-1][2], rows[-1][4]
+                begin = len(rows) - 1
+                while begin > 0 and rows[begin - 1][2] == last_duration and rows[begin - 1][4] == last_transport:
+                    begin -= 1
+                rows = rows[begin:]
+            first = rows[0][0] if rows else 0
+            before = db.execute("SELECT COALESCE(SUM(discontinuity),0) FROM published WHERE seq<?", (first,)).fetchone()[0]
+            base = db.execute("SELECT value FROM settings WHERE key='discontinuity_base'").fetchone()
+            before += json.loads(base[0]) if base else 0
+        self.target_duration = max(row[2] for row in rows) if rows else 5
+        master = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-INDEPENDENT-SEGMENTS\n"
+        for name, (width, height, rate) in LEVELS.items():
+            master += (f'#EXT-X-STREAM-INF:BANDWIDTH={(rate+180)*1200},'
+                       f'RESOLUTION={width}x{height},CODECS="avc1.64001F,mp4a.40.2"\n{name}-d{self.target_duration}.m3u8\n')
+        atomic(self.media / "master.m3u8", master.encode())
+        for name in (*LEVELS, "radio"):
+            lines = ["#EXTM3U", "#EXT-X-VERSION:3", f"#EXT-X-TARGETDURATION:{self.target_duration}",
+                     f"#EXT-X-MEDIA-SEQUENCE:{first}", f"#EXT-X-DISCONTINUITY-SEQUENCE:{before}",
+                     "#EXT-X-INDEPENDENT-SEGMENTS"]
+            for _, stamp, duration, discontinuity, _transport in rows:
+                if discontinuity:
+                    lines.append("#EXT-X-DISCONTINUITY")
+                date = datetime.fromtimestamp(stamp, timezone.utc).isoformat(timespec="milliseconds")
+                lines.extend([f"#EXT-X-PROGRAM-DATE-TIME:{date}", f"#EXTINF:{duration:.3f},", f"{name}-{stamp}.ts"])
+            content = ("\n".join(lines) + "\n").encode()
+            atomic(self.media / f"{name}.m3u8", content)
+            atomic(self.media / f"{name}-d{self.target_duration}.m3u8", content)
+
+    def playback(self, now=None):
+        instant = datetime.fromtimestamp(time.time() if now is None else now, timezone(timedelta(hours=3, minutes=30)))
+        day = instant.strftime("%Y%m%d")
+        signature = hmac.new(self.link_secret.encode(), day.encode(), hashlib.sha256).hexdigest()
+        end = instant.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+        return {"url": f"view/{day}/{signature}/master.m3u8", "expires_at": int(end.timestamp()),
+                "server_time": int(instant.timestamp()), "day": day}
+
+    def queue_command(self, action):
+        pulse = self.get("heartbeat", {})
+        client = pulse.get("client_id")
+        if not client:
+            raise ValueError("برای کنترل تحت وب، فرستنده را به نسخهٔ ۱.۱.۰ به‌روز کنید.")
+        if time.time() - pulse.get("received", 0) > 25:
+            raise ValueError("برنامهٔ ویندوز آنلاین نیست.")
+        with self.connection() as db:
+            db.execute("UPDATE commands SET state='superseded' WHERE state='pending' AND client=?", (client,))
+            cursor = db.execute("INSERT INTO commands(client,action,created,state) VALUES (?,?,?,'pending')",
+                                (client, action, int(time.time())))
+            command = cursor.lastrowid
+            db.execute("DELETE FROM commands WHERE id NOT IN (SELECT id FROM commands ORDER BY id DESC LIMIT 100)")
+        return command
+
+    def command_status(self, command):
+        with self.connection() as db:
+            row = db.execute("SELECT id,action,created,state,result FROM commands WHERE id=?", (command,)).fetchone()
+        return dict(zip(("id", "action", "created", "state", "result"), row)) if row else None
+
+    def status(self):
+        with self.connection() as db:
+            seen = dict(db.execute("SELECT track,MAX(received) FROM uploads GROUP BY track"))
+            published = db.execute("SELECT stamp, video, duration FROM published ORDER BY seq DESC LIMIT 1").fetchone()
+            count = db.execute("SELECT COUNT(*) FROM published").fetchone()[0]
+        heartbeat = self.get("heartbeat", {})
+        now = int(time.time())
+        connected = now - heartbeat.get("received", 0) < 20
+        result = {"connected": connected, "last_contact": heartbeat.get("received"),
+                  "buffer_seconds": self.buffer(), "published_at": published[0] if published else None,
+                  "segment_count": count, "radio_enabled": heartbeat.get("radio_enabled", True),
+                  "video_enabled": heartbeat.get("video_enabled", True),
+                  "publishing": bool(published and now - published[0] - self.buffer() <= max(25, 3 * published[2])),
+                  "frozen": bool(published and published[1] != "live")}
+        for track in TRACKS:
+            item = heartbeat.get(track, {}) if connected else {}
+            result[track] = {"recording": bool(item.get("recording")),
+                             "state": item.get("state", "offline"),
+                             "queue": item.get("queue", 0),
+                             "last_received": seen.get(track),
+                             "last_received_age": now - seen[track] if track in seen else None}
+        return result
+
+    def next_slot(self):
+        cutoff = int(time.time()) - self.buffer()
+        with self.connection() as db:
+            previous = db.execute("SELECT seq,stamp,duration FROM published ORDER BY seq DESC LIMIT 1").fetchone()
+            start = previous[1] + previous[2] if previous else cutoff - 60
+            upcoming = db.execute(
+                "SELECT stamp,duration FROM uploads WHERE stamp>=? AND stamp<=? ORDER BY stamp, track LIMIT 1",
+                (start, cutoff)).fetchone()
+            if not upcoming:
+                return None
+            stamp, duration = upcoming
+            # Generate silent/frozen slots for short holes only. Long outages start a new time range.
+            if previous and 0 < stamp - start <= 30:
+                stamp, duration = start, min(previous[2], stamp - start)
+            if stamp + duration > cutoff:
+                return None
+            sources = dict(db.execute("SELECT track,filename FROM uploads WHERE stamp=? AND duration=?",
+                                      (stamp, duration)))
+        return (previous[0] + 1 if previous else 0, stamp, duration, sources)
+
+    def run_ffmpeg(self, args):
+        subprocess.run([self.ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", *args],
+                       timeout=75, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+    def render(self, slot):
+        seq, stamp, duration, inputs = slot
+        audio = ["-i", str(self.spool / inputs["audio"])] if "audio" in inputs else [
+            "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        last_frame = self.root / "last.jpg"
+        video = ["-i", str(self.spool / inputs["video"])] if "video" in inputs else (
+            ["-loop", "1", "-framerate", "25", "-i", str(last_frame)] if last_frame.exists()
+            else ["-f", "lavfi", "-i", "color=c=0x121923:s=640x360:r=25"])
+        seconds = str(duration)
+        audio_filter = "aresample=48000:async=1:first_pts=0,apad"
+        with tempfile.TemporaryDirectory(dir=self.root) as working:
+            tmp = Path(working)
+            mux = ["-muxdelay", "0", "-muxpreload", "0", "-mpegts_copyts", "1",
+                   "-output_ts_offset", str(stamp), "-f", "mpegts"]
+            audio_encode = ["-c:a", "copy"] if "audio" in inputs else [
+                "-af", audio_filter, "-c:a", "aac", "-ac", "2", "-b:a", "112k"]
+            self.run_ffmpeg([*audio, "-vn", "-t", seconds, *audio_encode, *mux, str(tmp / "radio.ts")])
+            def variant(item):
+                name, (width, height, rate) = item
+                vf = (f"fps=25,scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                      f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration={seconds}")
+                self.run_ffmpeg([*video, "-i", str(tmp / "radio.ts"), "-map", "0:v:0", "-map", "1:a:0",
+                                 "-filter_threads", "1", "-vf", vf, "-t", seconds, "-c:v", "libx264",
+                                 "-threads", "2", "-preset", "veryfast", "-profile:v", "high", "-level", "3.1",
+                                 "-pix_fmt", "yuv420p", "-g", "50", "-bf", "0", "-b:v", f"{rate}k", "-maxrate", f"{rate}k",
+                                 "-bufsize", f"{rate*2}k", "-c:a", "copy", *mux, str(tmp / f"{name}.ts")])
+            with ThreadPoolExecutor(max_workers=3) as workers:
+                list(workers.map(variant, LEVELS.items()))
+            if "video" in inputs:
+                with suppress(subprocess.SubprocessError, OSError):
+                    self.run_ffmpeg(["-i", str(tmp / "360.ts"), "-an", "-q:v", "5",
+                                     "-threads", "1", "-update", "1", str(tmp / "last.jpg")])
+                    os.replace(tmp / "last.jpg", last_frame)
+            with self.connection() as db:
+                previous = db.execute("SELECT stamp,duration,transport FROM published ORDER BY seq DESC LIMIT 1").fetchone()
+            continuous = bool(previous and previous[0] + previous[1] == stamp and previous[2] == 2)
+            for name in (*LEVELS, "radio"):
+                last = self.media / f"{name}-{previous[0]}.ts" if continuous else None
+                continue_transport(tmp / f"{name}.ts", last)
+                os.replace(tmp / f"{name}.ts", self.media / f"{name}-{stamp}.ts")
+        with self.connection() as db:
+            db.execute("INSERT INTO published(seq,stamp,duration,video,discontinuity,transport) VALUES (?,?,?,?,?,2)",
+                       (seq, stamp, duration, "live" if "video" in inputs else "frozen", int(not continuous)))
+        self.write_playlists()
+
+    def maintain(self):
+        last_cleanup = 0
+        while True:
+            try:
+                slot = self.next_slot()
+                if slot:
+                    try:
+                        try:
+                            self.render(slot)
+                        except subprocess.SubprocessError as exc:
+                            seq, stamp, duration, sources = slot
+                            if "video" not in sources or "audio" not in sources:
+                                raise
+                            self.log_error("video-fallback", exc)
+                            self.render((seq, stamp, duration, {"audio": sources["audio"]}))
+                    except subprocess.SubprocessError as exc:
+                        # Invalid source media must not block every later slot.
+                        with self.connection() as db:
+                            db.execute("DELETE FROM uploads WHERE stamp=?", (slot[1],))
+                        self.log_error(f"slot-{slot[1]}", exc)
+                if time.time() - last_cleanup > 60:
+                    self.cleanup()
+                    last_cleanup = time.time()
+                if slot:
+                    continue
+            except Exception as exc:
+                self.log_error("worker", exc)
+            time.sleep(0.5)
+
+    def cleanup(self):
+        now = int(time.time())
+        with self.connection() as db:
+            rows = db.execute("SELECT filename FROM uploads WHERE received<?", (now - 86400,)).fetchall()
+            db.execute("DELETE FROM uploads WHERE received<?", (now - 86400,))
+            old = db.execute("SELECT stamp,discontinuity FROM published WHERE stamp<? AND seq < "
+                             "(SELECT COALESCE(MAX(seq),0)-200 FROM published)", (now - 86400,)).fetchall()
+            if old:
+                previous = db.execute("SELECT value FROM settings WHERE key='discontinuity_base'").fetchone()
+                total = (json.loads(previous[0]) if previous else 0) + sum(row[1] for row in old)
+                db.execute("INSERT OR REPLACE INTO settings VALUES ('discontinuity_base',?)", (json.dumps(total),))
+            db.execute("DELETE FROM published WHERE stamp<? AND seq < "
+                       "(SELECT COALESCE(MAX(seq),0)-200 FROM published)", (now - 86400,))
+        for (name,) in rows:
+            (self.spool / name).unlink(missing_ok=True)
+        for stamp, _discontinuity in old:
+            for name in (*LEVELS, "radio"):
+                (self.media / f"{name}-{stamp}.ts").unlink(missing_ok=True)
+        with self.connection() as db:
+            referenced = {row[0] for row in db.execute("SELECT filename FROM uploads")}
+        for path in self.spool.glob("*.ts"):
+            if path.name not in referenced and now - path.stat().st_mtime > 3600:
+                path.unlink(missing_ok=True)
+
+
+def atomic(path, content):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
+        tmp = Path(file.name)
+        file.write(content)
+    try:
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(20)
+
+    def response(self, status, content, kind="application/json", cache="no-store"):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Cache-Control", cache)
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(content)
+
+    def json(self, status, content):
+        self.response(status, json.dumps(content).encode())
+
+    def do_HEAD(self):
+        self.do_GET()
+
+    def do_GET(self):
+        origin = self.server.origin
+        path = urlsplit(self.path).path
+        signed_expiry = None
+        if path == "/api/config":
+            return self.json(200, {"buffer_seconds": origin.buffer(), "server_time": int(time.time())})
+        if path == "/api/status":
+            return self.json(200, origin.status())
+        if path == "/api/playback":
+            return self.json(200, origin.playback())
+        if path == "/api/traffic":
+            if not hmac.compare_digest(self.headers.get("Authorization", "").encode(),
+                                       ("Bearer " + origin.control_token).encode()):
+                return self.json(401, {"error": "Authentication required"})
+            from urllib.parse import parse_qs
+            try:
+                seconds = int(parse_qs(urlsplit(self.path).query).get("seconds", ["300"])[0])
+            except ValueError:
+                return self.json(400, {"error": "Invalid interval"})
+            result = origin.traffic.snapshot(seconds)
+            result['status'] = origin.status()
+            return self.json(200, result)
+        if path.startswith("/view/"):
+            match = re.fullmatch(r"/view/(\d{8})/([a-f0-9]{64})/(.+)", path)
+            current = origin.playback()
+            parts = current["url"].split("/")
+            if not match or not hmac.compare_digest(match[1], parts[1]) or not hmac.compare_digest(match[2], parts[2]):
+                return self.json(403, {"error": "پیوند پخش منقضی شده است."})
+            path = "/media/" + match[3]
+            signed_expiry = current["expires_at"]
+            if match[3].startswith("radio"):
+                return self.json(403, {"error": "Authentication required"})
+        authorization = self.headers.get("Authorization", "").encode()
+        if (path.startswith("/releases/") and not path.endswith("/latest.json")) or path == "/download":
+            if not any(hmac.compare_digest(authorization, ("Bearer " + key).encode())
+                       for key in (origin.token, origin.control_token)):
+                return self.json(401, {"error": "دانلود از صفحهٔ مدیریتی در دسترس است."})
+        if path == "/api/command":
+            if not hmac.compare_digest(authorization, ("Bearer " + origin.control_token).encode()):
+                return self.json(401, {"error": "Authentication required"})
+            from urllib.parse import parse_qs
+            try:
+                command = int(parse_qs(urlsplit(self.path).query).get("id", ["0"])[0])
+            except ValueError:
+                return self.json(400, {"error": "Invalid command"})
+            value = origin.command_status(command)
+            return self.json(200 if value else 404, value or {"error": "Command not found"})
+        if path == "/api/errors":
+            authorization = self.headers.get("Authorization", "").encode()
+            if not hmac.compare_digest(authorization, ("Bearer " + origin.control_token).encode()):
+                return self.json(401, {"error": "Authentication required"})
+            return self.json(200, {"entries": origin.errors(), "limit": 500})
+        if path == "/download":
+            try:
+                manifest = json.loads((origin.releases / "latest.json").read_text(encoding="utf-8-sig"))
+                filename = manifest["filename"]
+                if not re.fullmatch(r"ZRMM-Studio-[0-9.]+-Setup\.exe", filename):
+                    raise ValueError("Invalid release filename")
+                if not (origin.releases / filename).is_file():
+                    raise FileNotFoundError(filename)
+                self.send_response(302)
+                self.send_header("Location", "releases/" + filename)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            except (OSError, ValueError, KeyError):
+                return self.json(503, {"error": "Release unavailable"})
+        if path.startswith("/media/") and MEDIA.fullmatch(path[7:]):
+            variation = re.fullmatch(r"(720|480|360|radio)-d([0-9]+)\.m3u8", path[7:])
+            if variation and int(variation[2]) != origin.target_duration:
+                self.send_response(302)
+                self.send_header("Location", f"{variation[1]}-d{origin.target_duration}.m3u8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            file = origin.media / path[7:]
+            if file.is_file():
+                cache = "no-store"
+                if file.suffix == ".ts":
+                    lifetime = min(3600, max(0, int(signed_expiry - time.time()))) if signed_expiry else 3600
+                    cache = f"public,max-age={lifetime},must-revalidate"
+                return self.response(200, file.read_bytes(), "video/mp2t" if file.suffix == ".ts" else
+                                     "application/vnd.apple.mpegurl", cache)
+        if path in ("/", "/control", "/player.js", "/style.css", "/site-monitor.js", "/radio-player.js", "/radio-player.css", "/traffic.js", "/traffic.css"):
+            name, kind = {
+                "/": ("player.html", "text/html"), "/control": ("control.html", "text/html"),
+                "/player.js": ("player.js", "application/javascript"), "/style.css": ("style.css", "text/css"),
+                "/site-monitor.js": ("site-monitor.js", "application/javascript"),
+                "/radio-player.js": ("radio-player.js", "application/javascript"),
+                "/radio-player.css": ("radio-player.css", "text/css"),
+                "/traffic.js": ("traffic.js", "application/javascript"),
+                "/traffic.css": ("traffic.css", "text/css")
+            }[path]
+            return self.response(200, (Path(__file__).parent / name).read_bytes(), kind + "; charset=utf-8")
+        if path.startswith("/releases/") and re.fullmatch(r"latest\.json|ZRMM-Studio-[0-9.]+-Setup\.exe", path[10:]):
+            file = origin.releases / path[10:]
+            if file.is_file():
+                if file.suffix == ".json":
+                    return self.response(200, file.read_bytes())
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("Content-Disposition", 'attachment; filename="' + file.name + '"')
+                self.send_header("Content-Length", str(file.stat().st_size))
+                self.end_headers()
+                if self.command != "HEAD":
+                    with file.open("rb") as source:
+                        shutil.copyfileobj(source, self.wfile)
+                return
+        self.json(404, {"error": "Not found"})
+
+    def do_POST(self):
+        origin = self.server.origin
+        path = urlsplit(self.path).path
+        token = origin.control_token if path in ("/api/config", "/api/command") else origin.token
+        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), ("Bearer " + token).encode()):
+            return self.json(401, {"error": "Authentication required"})
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            limits = {"/api/upload": 24 * 1024 * 1024, "/api/probe": 128 * 1024, "/api/errors": 64 * 1024}
+            limit = limits.get(path, 8192)
+            if not 0 < size <= limit:
+                return self.json(413, {"error": "Invalid request size"})
+            if path == "/api/upload":
+                track = self.headers.get("X-Track")
+                if track not in TRACKS:
+                    raise ValueError("Invalid track")
+                chunks, remaining = [], size
+                while remaining:
+                    chunk = self.rfile.read1(min(64 * 1024, remaining))
+                    if not chunk:
+                        raise ValueError("Incomplete request")
+                    origin.traffic.record(track, len(chunk))
+                    chunks.append(chunk)
+                    remaining -= len(chunk)
+                content = b''.join(chunks)
+            else:
+                content = self.rfile.read(size)
+            if len(content) != size:
+                raise ValueError("Incomplete request")
+            if path == "/api/probe":
+                return self.json(200, {"ok": True, "received": size})
+            if path == "/api/upload":
+                track = self.headers.get("X-Track")
+                stamp = int(self.headers.get("X-Start", "0"))
+                duration = int(self.headers.get("X-Duration", "0"))
+                if track not in TRACKS or duration not in DURATIONS or stamp < 1 or stamp > time.time() + 10:
+                    raise ValueError("Invalid segment metadata")
+                if len(content) < 376 or content[0] != 0x47 or content[188] != 0x47:
+                    raise ValueError("Expected MPEG-TS")
+                return self.json(200, origin.store(track, stamp, duration, content))
+            values = json.loads(content)
+            if not isinstance(values, dict):
+                raise ValueError("Expected object")
+            if path == "/api/errors":
+                return self.json(200, {"accepted_ids": origin.record_errors(values.get("entries"))})
+            if path == "/api/command":
+                action = values.get("action")
+                if action not in ("start", "stop", "pause"):
+                    raise ValueError("Invalid command")
+                return self.json(200, {"ok": True, "id": origin.queue_command(action)})
+            if path == "/api/command-ack":
+                client = values.get("client_id", "")
+                with origin.connection() as db:
+                    db.execute("UPDATE commands SET state=?,result=? WHERE id=? AND client=? AND state='pending'",
+                               ("done" if values.get("ok") is True else "failed", str(values.get("message", ""))[:1000],
+                                int(values["id"]), client))
+                return self.json(200, {"ok": True})
+            if path == "/api/config":
+                value = int(values["buffer_seconds"])
+                if not 10 <= value <= 900:
+                    raise ValueError("Buffer must be 10–900 seconds")
+                origin.set("buffer", value)
+                return self.json(200, {"buffer_seconds": value})
+            if path in ("/api/heartbeat", "/api/poll"):
+                states = {"recording", "waiting", "paused", "stopped", "uploading", "error", "priority_audio"}
+                pulse = {"received": int(time.time()), "radio_enabled": values.get("radio_enabled") is not False,
+                         "video_enabled": values.get("video_enabled") is not False}
+                client = values.get("client_id", "")
+                if client and (not isinstance(client, str) or not re.fullmatch(r"[a-f0-9]{32}", client)):
+                    raise ValueError("Invalid client")
+                if client:
+                    pulse["client_id"] = client
+                    pulse["version"] = str(values.get("version", ""))[:32]
+                for track in TRACKS:
+                    item = values.get(track, {})
+                    state = item.get("state")
+                    pulse[track] = {"recording": item.get("recording") is True,
+                                    "state": state if state in states else "waiting",
+                                    "queue": min(100000, max(0, int(item.get("queue", 0))))}
+                origin.set("heartbeat", pulse)
+                if path == "/api/poll":
+                    with origin.connection() as db:
+                        db.execute("UPDATE commands SET state='expired' WHERE state='pending' AND created<?",
+                                   (int(time.time()) - 120,))
+                        command = db.execute("SELECT id,action FROM commands WHERE client=? AND state='pending' "
+                                             "ORDER BY id DESC LIMIT 1", (client,)).fetchone()
+                    return self.json(200, {"command": dict(zip(("id", "action"), command)) if command else None})
+                return self.json(200, {"ok": True})
+        except (ValueError, TypeError, AttributeError, KeyError, OSError) as exc:
+            return self.json(400, {"error": str(exc)})
+        self.json(404, {"error": "Not found"})
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bind", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=18742)
+    parser.add_argument("--data", type=Path, default=Path("/var/lib/zrmm-studio"))
+    parser.add_argument("--releases", type=Path, default=Path("/var/lib/zrmm-studio/releases"))
+    parser.add_argument("--ffmpeg", default="ffmpeg")
+    args = parser.parse_args()
+    token = os.environ.get("ZRMM_STUDIO_TOKEN", "")
+    if len(token) < 32:
+        parser.error("Configure ZRMM_STUDIO_TOKEN with at least 32 characters")
+    origin = Origin(args.data, token, args.ffmpeg, args.releases, os.environ.get("ZRMM_STUDIO_CONTROL_TOKEN"),
+                    os.environ.get("ZRMM_STUDIO_LINK_SECRET"))
+    with ThreadingHTTPServer((args.bind, args.port), Handler) as server:
+        server.origin = origin
+        threading.Thread(target=origin.maintain, daemon=True).start()
+        threading.Thread(target=origin.traffic.maintain, daemon=True).start()
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

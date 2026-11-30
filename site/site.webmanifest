@@ -1,0 +1,46 @@
+{
+  "name": "سامانه حسینیه احمدی",
+  "short_name": "حسینیه احمدی",
+  "description": "دسترسی سریع به پخش زنده و بخش‌های دیگر سامانه حسینیه احمدی",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "/pwa/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#071c16",
+  "background_color": "#071c16",
+  "icons": [
+    {
+      "src": "/live/assets/logo/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/live/assets/logo/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/live/assets/logo/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/live/assets/logo/favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png"
+    }
+  ],
+  "id": "/",
+  "launch_handler": {
+    "client_mode": "navigate-existing"
+  },
+  "prefer_related_applications": false,
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "/live/assets/logo/site.webmanifest",
+      "id": "https://www.zrmm.ir/"
+    }
+  ]
+}
