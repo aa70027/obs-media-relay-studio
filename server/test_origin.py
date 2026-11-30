@@ -72,6 +72,14 @@ def test(ffmpeg, ffprobe):
             assert published == [(start, "live"), (start + 5, "frozen"), (start + 10, "live")]
             master = get("/media/master.m3u8").decode()
             assert all(f"{level}-d5.m3u8" in master for level in (360, 480, 720, 1080))
+            newer = next(app.media.glob("1080-*.ts"))
+            saved = newer.read_bytes()
+            newer.unlink()
+            app.write_playlists()
+            assert "1080-d5.m3u8" not in get("/media/master.m3u8").decode()
+            newer.write_bytes(saved)
+            app.write_playlists()
+            assert "1080-d5.m3u8" in get("/media/master.m3u8").decode()
             playlist = get("/media/360.m3u8").decode()
             assert playlist.count("#EXTINF:") == 3 and playlist.count("#EXT-X-DISCONTINUITY\n") == 1
             assert "#EXT-X-TARGETDURATION:5" in playlist

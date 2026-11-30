@@ -181,7 +181,11 @@ class Origin:
             before += json.loads(base[0]) if base else 0
         self.target_duration = max(row[2] for row in rows) if rows else 5
         master = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-INDEPENDENT-SEGMENTS\n"
-        for name, (width, height, rate) in LEVELS.items():
+        # Older published slots predate a newly added rendition. Advertise it only
+        # once the entire playback window has its files, avoiding upgrade-time 404s.
+        available = {name: profile for name, profile in LEVELS.items()
+                     if not rows or all((self.media / f"{name}-{row[1]}.ts").is_file() for row in rows)}
+        for name, (width, height, rate) in available.items():
             codec = "avc1.640029" if height > 720 else "avc1.64001F"
             master += (f'#EXT-X-STREAM-INF:BANDWIDTH={(rate+180)*1200},'
                        f'RESOLUTION={width}x{height},CODECS="{codec},mp4a.40.2"\n{name}-d{self.target_duration}.m3u8\n')

@@ -21,8 +21,8 @@
   },
   {
     "path": "docs/WINDOWS-1.2.0.md",
-    "bytes": 11467,
-    "sha256": "44b1fe47a3f5c175a5746653590e30bc7a9d3d1d024792bd8bbc07c161adbd07"
+    "bytes": 11998,
+    "sha256": "1180095324e989913719133200aee2e212613a9c36cc4912af646d6dfd3b5e15"
   },
   {
     "path": "IMPORT-NOTES.json",
@@ -166,8 +166,8 @@
   },
   {
     "path": "server/studio.py",
-    "bytes": 36247,
-    "sha256": "d4fbfb4af8c95d485f386e9373be6150e35f9bdee08c292454b51511908caff4"
+    "bytes": 36594,
+    "sha256": "d0f250db27683faca75c676f0aef84e90218bcdd37935127f7fc7f60d9776633"
   },
   {
     "path": "server/style.css",
@@ -186,8 +186,8 @@
   },
   {
     "path": "server/test_origin.py",
-    "bytes": 5518,
-    "sha256": "a158255373469f240a63fe323fd19e66f60e5a68e83d485810fc898c93c74956"
+    "bytes": 5891,
+    "sha256": "f8b3f9672243153106ea5a9a399c4391e4649fab21ec6e67d23910bedaa7a4d1"
   },
   {
     "path": "server/test_push_sw.js",
