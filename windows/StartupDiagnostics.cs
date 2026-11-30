@@ -59,13 +59,13 @@ namespace Zrmm
                 {
                     path = Path.Combine(Path.GetTempPath(), "ZRMM-Studio-" + component + "-failure.log");
                     try { File.AppendAllText(path, details); }
-                    catch { path = "ثبت فایل گزارش ممکن نشد."; }
+                    catch { path = I18n.T("ثبت فایل گزارش ممکن نشد."); }
                 }
             }
             if (interactive)
             {
-                try { MessageBox.Show("اجرای برنامه با خطا متوقف شد.\n\n" + error.Message +
-                    "\n\nگزارش خطا:\n" + path, "ZRMM Studio", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+                try { MessageBox.Show(I18n.T("اجرای برنامه با خطا متوقف شد.\n\n") + error.Message +
+                    I18n.T("\n\nگزارش خطا:\n") + path, "ZRMM Studio", MessageBoxButtons.OK, MessageBoxIcon.Error); }
                 catch { }
             }
         }

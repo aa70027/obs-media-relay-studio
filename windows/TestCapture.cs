@@ -9,17 +9,20 @@ internal static class TestCapture
 {
     private static int Main(string[] args)
     {
-        var engine = new Engine(new Settings {Server = args[0], Token = args[1], Seconds = 5, Encoder = "libx264"});
+        var settings = new Settings {Server = args[0], Token = args[1], Seconds = 5, Encoder = "libx264",
+            VideoQuality = args.Length > 2 ? args[2] : "Auto", ReceiverPort = args.Length > 4 ? Int32.Parse(args[4]) : 1935};
+        var engine = new Engine(settings);
         Process publisher = null;
         try
         {
             engine.RefreshBuffer().GetAwaiter().GetResult();
             engine.PrepareReceiver();
             Thread.Sleep(1000);
-            publisher = Process.Start(new ProcessStartInfo(Engine.Ffmpeg,
-                "-hide_banner -loglevel error -re -f lavfi -i testsrc2=s=640x360:r=25 " +
+            string generated = "-hide_banner -loglevel error -re -f lavfi -i testsrc2=s=640x360:r=25 " +
                 "-f lavfi -i sine=sample_rate=48000 -c:v libx264 -threads 2 -preset ultrafast -tune zerolatency " +
-                "-g 25 -c:a aac -f flv " + Engine.Obs) {UseShellExecute = false, CreateNoWindow = true});
+                "-g 25 -bf 0 -c:a aac -f flv " + settings.InputUrl;
+            string recorded = args.Length > 3 ? "-hide_banner -loglevel error -stream_loop -1 -re -i " + Engine.Quote(args[3]) + " -c copy -f flv " + settings.InputUrl : generated;
+            publisher = Process.Start(new ProcessStartInfo(Engine.Ffmpeg, recorded) {UseShellExecute = false, CreateNoWindow = true});
             engine.Start(new List<string>());
             var deadline = DateTime.UtcNow.AddSeconds(40);
             while (DateTime.UtcNow < deadline)

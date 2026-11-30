@@ -63,6 +63,14 @@ namespace Zrmm
         private readonly Color danger = Color.FromArgb(176, 26, 47), success = Color.FromArgb(13, 121, 67);
         private readonly Settings settings = Settings.Load();
         private readonly Engine engine;
+        private readonly ObsControl obsClient = new ObsControl();
+        private readonly Label obsStatus;
+        private readonly ComboBox language, qualityMode, updateSource;
+        private readonly TextBox obsHost, obsPassword, ingest, obsPath, githubRepo, githubToken, updateServer;
+        private readonly NumericUpDown obsPort, receiverPort;
+        private readonly CheckBox notifications, obsControl, manageReceiver, runAtLogin;
+        private bool obsPolling;
+        private DateTime lastObsPoll;
         private readonly NotifyIcon tray = new NotifyIcon();
         private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer {Interval = 1000};
         private readonly Label summary, network, banner, issue;
@@ -95,6 +103,7 @@ namespace Zrmm
         {
             this.trayOnly = trayOnly;
             this.activate = activate;
+            I18n.Current = settings.Language;
             engine = new Engine(settings);
             playIcon = StatusIcon("play", Color.FromArgb(35, 122, 90));
             pauseIcon = StatusIcon("pause", Color.FromArgb(164, 104, 34));
@@ -116,7 +125,7 @@ namespace Zrmm
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(18) };
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
             Controls.Add(layout);
             var header = new Panel {Dock = DockStyle.Fill, BackColor = navy, Padding = new Padding(14, 0, 14, 0)};
             var brand = LabelOf("ZRMM STUDIO", 23, true);
@@ -129,40 +138,40 @@ namespace Zrmm
             header.Controls.Add(logo);
             var buttons = new FlowLayoutPanel {Dock = DockStyle.Left, Width = 405, FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false, Padding = new Padding(0, 17, 0, 0), RightToLeft = RightToLeft.No};
-            start = ButtonOf("شروع", 77, async (s, e) => await StartStream());
-            pause = ButtonOf("مکث", 67, async (s, e) => await StopStream(true));
-            stop = ButtonOf("توقف", 71, async (s, e) => await StopStream(false));
-            buttons.Controls.AddRange(new Control[] {start, pause, stop, ButtonOf("تمام‌صفحه", 106, (s, e) => Fullscreen())});
+            start = ButtonOf(I18n.T("شروع"), 77, async (s, e) => await StartStream());
+            pause = ButtonOf(I18n.T("مکث"), 67, async (s, e) => await StopStream(true));
+            stop = ButtonOf(I18n.T("توقف"), 71, async (s, e) => await StopStream(false));
+            buttons.Controls.AddRange(new Control[] {start, pause, stop, ButtonOf(I18n.T("تمام‌صفحه"), 106, (s, e) => Fullscreen())});
             header.Controls.Add(buttons);
             layout.Controls.Add(header, 0, 0);
 
             tabs = new TabControl {Dock = DockStyle.Fill, RightToLeftLayout = true};
-            var home = new TabPage("وضعیت زنده") {BackColor = mint, Padding = new Padding(11)};
-            var options = new TabPage("تنظیمات") {BackColor = Color.White, AutoScroll = true, Padding = new Padding(15)};
+            var home = new TabPage(I18n.T("وضعیت زنده")) {BackColor = mint, Padding = new Padding(11)};
+            var options = new TabPage(I18n.T("تنظیمات")) {BackColor = Color.White, AutoScroll = true, Padding = new Padding(15)};
             tabs.TabPages.AddRange(new[] {home, options});
             layout.Controls.Add(tabs, 0, 1);
-            var logPage = new TabPage("گزارش‌ها") {BackColor = Color.White, Padding = new Padding(10)};
+            var logPage = new TabPage(I18n.T("گزارش‌ها")) {BackColor = Color.White, Padding = new Padding(10)};
             var logLayout = new TableLayoutPanel {Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3};
             logLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
             logLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             logLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
             var logTools = new FlowLayoutPanel {Dock = DockStyle.Fill, WrapContents = false};
             logFilter = new ComboBox {DropDownStyle = ComboBoxStyle.DropDownList, Width = 150};
-            logFilter.Items.AddRange(new object[] {"همهٔ رویدادها", "خطاها", "هشدارها"});
+            logFilter.Items.AddRange(new object[] {I18n.T("همهٔ رویدادها"), I18n.T("خطاها"), I18n.T("هشدارها")});
             logFilter.SelectedIndex = 0;
             logFilter.SelectedIndexChanged += (s, e) => logRevision = -1;
             logTools.Controls.AddRange(new Control[] {logFilter,
-                ButtonOf("خروجی فایل", 110, (s, e) => ExportLogs()),
-                ButtonOf("پوشهٔ لاگ", 110, (s, e) => Process.Start("explorer.exe", Engine.Quote(Settings.Folder)))});
+                ButtonOf(I18n.T("خروجی فایل"), 110, (s, e) => ExportLogs()),
+                ButtonOf(I18n.T("پوشهٔ لاگ"), 110, (s, e) => Process.Start("explorer.exe", Engine.Quote(Settings.Folder)))});
             logTable = new DataGridView {Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false,
                 AllowUserToDeleteRows = false, RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCells, BackgroundColor = Color.White,
                 BorderStyle = BorderStyle.None, AllowUserToResizeRows = false};
             logTable.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-            logTable.Columns.Add(new DataGridViewTextBoxColumn {Name = "time", HeaderText = "زمان", Width = 145});
-            logTable.Columns.Add(new DataGridViewTextBoxColumn {Name = "level", HeaderText = "نوع", Width = 65});
-            logTable.Columns.Add(new DataGridViewTextBoxColumn {Name = "source", HeaderText = "بخش", Width = 110});
-            logTable.Columns.Add(new DataGridViewTextBoxColumn {Name = "message", HeaderText = "رویداد",
+            logTable.Columns.Add(new DataGridViewTextBoxColumn {Name = "time", HeaderText = I18n.T("زمان"), Width = 145});
+            logTable.Columns.Add(new DataGridViewTextBoxColumn {Name = "level", HeaderText = I18n.T("نوع"), Width = 65});
+            logTable.Columns.Add(new DataGridViewTextBoxColumn {Name = "source", HeaderText = I18n.T("بخش"), Width = 110});
+            logTable.Columns.Add(new DataGridViewTextBoxColumn {Name = "message", HeaderText = I18n.T("رویداد"),
                 AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, MinimumWidth = 180});
             logSummary = LabelOf("", 9, false);
             logLayout.Controls.Add(logTools, 0, 0);
@@ -174,26 +183,30 @@ namespace Zrmm
             var dashboard = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 3 };
             dashboard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
             dashboard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
-            dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute, 78));
+            dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute, 108));
             dashboard.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             dashboard.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
             home.Controls.Add(dashboard);
-            summary = LabelOf("در انتظار شروع", 16, true);
-            dashboard.Controls.Add(Card("وضعیت پخش", summary), 0, 0);
+            summary = LabelOf(I18n.T("در انتظار شروع"), 16, true);
+            dashboard.Controls.Add(Card(I18n.T("وضعیت پخش"), summary), 0, 0);
+            obsStatus = LabelOf("OBS", 10, true);
+            obsStatus.Dock = DockStyle.Bottom;
+            obsStatus.Height = 25;
+            summary.Parent.Controls.Add(obsStatus);
             dashboard.SetColumnSpan(dashboard.GetControlFromPosition(0, 0), 2);
             var tracks = new TableLayoutPanel {Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2};
             tracks.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             tracks.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             audio = TrackBox();
             video = TrackBox();
-            tracks.Controls.Add(Card("صدا  /  رادیو", audio), 0, 0);
-            tracks.Controls.Add(Card("تصویر  /  OBS", video), 0, 1);
+            tracks.Controls.Add(Card(I18n.T("صدا  /  رادیو"), audio), 0, 0);
+            tracks.Controls.Add(Card(I18n.T("تصویر  /  OBS"), video), 0, 1);
             dashboard.Controls.Add(tracks, 0, 1);
             preview = new PictureBox {Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom,
                 BackColor = Color.FromArgb(18, 34, 41), Margin = new Padding(10)};
-            dashboard.Controls.Add(Card("آخرین تصویر تأییدشده", preview), 1, 1);
+            dashboard.Controls.Add(Card(I18n.T("آخرین تصویر تأییدشده"), preview), 1, 1);
             network = LabelOf("", 10, false);
-            dashboard.Controls.Add(Card("ارسال و بافر", network), 0, 2);
+            dashboard.Controls.Add(Card(I18n.T("ارسال و بافر"), network), 0, 2);
             dashboard.SetColumnSpan(dashboard.GetControlFromPosition(0, 2), 2);
 
             endpoint = new TextBox {Text = settings.Server, RightToLeft = RightToLeft.No};
@@ -211,54 +224,86 @@ namespace Zrmm
             duration.SelectedItem = Engine.SegmentOptions.Contains(settings.Seconds) ? settings.Seconds : 5;
             sync = new NumericUpDown {Minimum = -1500, Maximum = 1500, Increment = 10,
                 Value = Math.Max(-1500, Math.Min(1500, settings.AudioDelay))};
-            launch = new CheckBox {Text = "شروع پخش هنگام اجرای خودکار ویندوز", Checked = settings.AutoStart, AutoSize = true};
-            radio = new CheckBox {Text = "رادیو / صدای مستقل", Checked = settings.Radio, AutoSize = true};
-            picture = new CheckBox {Text = "پخش ویدئویی", Checked = settings.Video, AutoSize = true};
-            save = ButtonOf("ذخیره", 90, async (s, e) => { if (SaveSettings()) await CheckBuffer(); });
-            update = ButtonOf("بررسی آپدیت", 130, async (s, e) => await CheckUpdate(true));
+            launch = new CheckBox {Text = I18n.T("شروع پخش هنگام اجرای خودکار ویندوز"), Checked = settings.AutoStart, AutoSize = true};
+            radio = new CheckBox {Text = I18n.T("رادیو / صدای مستقل"), Checked = settings.Radio, AutoSize = true};
+            picture = new CheckBox {Text = I18n.T("پخش ویدئویی"), Checked = settings.Video, AutoSize = true};
+            save = ButtonOf(I18n.T("ذخیره"), 90, async (s, e) => { if (SaveSettings()) await CheckBuffer(); });
+            update = ButtonOf(I18n.T("بررسی آپدیت"), 130, async (s, e) => await CheckUpdate(true));
             var fields = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 205));
             fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            Row(fields, "آدرس HTTPS سرور", endpoint);
-            Row(fields, "کلید ارسال", token);
-            Row(fields, "ورودی صدا", source);
-            Row(fields, "انکودر تصویر", encoder);
-            Row(fields, "طول قطعه (ثانیه)", duration);
-            Row(fields, "تنظیم سینک صدا (ms)", sync);
+            Row(fields, I18n.T("آدرس HTTPS سرور"), endpoint);
+            Row(fields, I18n.T("کلید ارسال"), token);
+            Row(fields, I18n.T("ورودی صدا"), source);
+            Row(fields, I18n.T("انکودر تصویر"), encoder);
+            Row(fields, I18n.T("طول قطعه (ثانیه)"), duration);
+            Row(fields, I18n.T("تنظیم سینک صدا (ms)"), sync);
             var outputs = new FlowLayoutPanel {Dock = DockStyle.Fill, WrapContents = false};
             outputs.Controls.AddRange(new Control[] {radio, picture});
-            Row(fields, "خروجی‌ها", outputs);
-            Row(fields, "اجرای خودکار", launch);
-            var obs = new TextBox {ReadOnly = true, RightToLeft = RightToLeft.No, Text = Engine.Obs};
-            Row(fields, "مقصد OBS · Stream / Custom", obs);
+            Row(fields, I18n.T("خروجی‌ها"), outputs);
+            Row(fields, I18n.T("اجرای خودکار"), launch);
+            runAtLogin = new CheckBox {Text = I18n.T("اجرای برنامه هنگام ورود به ویندوز"), Checked = settings.RunAtLogin, AutoSize = true};
+            Row(fields, I18n.T("شروع با ویندوز"), runAtLogin);
+            language = Choice(new[] {"fa", "en", "ar"}, settings.Language);
+            language.Format += (s, e) => e.Value = Convert.ToString(e.ListItem) == "fa" ? I18n.T("فارسی") : Convert.ToString(e.ListItem) == "ar" ? I18n.T("العربية") : "English";
+            Row(fields, I18n.T("زبان برنامه"), language);
+            qualityMode = Choice(new[] {"Auto", "360p", "480p", "720p", "1080p", "Original"}, settings.VideoQuality);
+            qualityMode.Format += (s, e) => e.Value = Convert.ToString(e.ListItem) == "Original" ? I18n.T("بدون تغییر") : Convert.ToString(e.ListItem) == "Auto" ? I18n.T("خودکار تا 720p") : e.ListItem;
+            Row(fields, I18n.T("کیفیت تصویر"), qualityMode);
+            Row(fields, I18n.T("راهنمای کیفیت"), LabelOf(I18n.T("بدون تغییر: حفظ ویدئوی فشردهٔ OBS. فاصلهٔ فریم کلیدی OBS را ۱ ثانیه بگذارید. سایر کیفیت‌ها ثابت‌اند؛ Auto کیفیت را تطبیق می‌دهد."), 9, false), 64);
+            notifications = new CheckBox {Text = I18n.T("نمایش اعلان‌های ویندوز"), Checked = settings.Notifications, AutoSize = true};
+            Row(fields, I18n.T("اعلان‌ها"), notifications);
+            obsControl = new CheckBox {Text = I18n.T("کنترل خودکار استریم OBS"), Checked = settings.ObsControl, AutoSize = true};
+            Row(fields, "OBS WebSocket", obsControl);
+            obsHost = Input(settings.ObsHost); obsPassword = Input(settings.ObsPassword, true);
+            obsPort = Number(settings.ObsPort); receiverPort = Number(settings.ReceiverPort);
+            Row(fields, I18n.T("میزبان WebSocket"), obsHost); Row(fields, I18n.T("پورت WebSocket"), obsPort); Row(fields, I18n.T("رمز WebSocket"), obsPassword);
+            Row(fields, I18n.T("آزمایش OBS"), ButtonOf(I18n.T("تست WebSocket"), 160, async (s, e) => await TestObs()));
+            manageReceiver = new CheckBox {Text = I18n.T("مدیریت گیرندهٔ محلی"), Checked = settings.ManageReceiver, AutoSize = true};
+            Row(fields, I18n.T("گیرندهٔ تصویر"), manageReceiver);
+            obsPath = Input(settings.ObsPath); ingest = Input(settings.IngestUrl);
+            Row(fields, I18n.T("پورت RTMP محلی"), receiverPort); Row(fields, I18n.T("مسیر RTMP محلی"), obsPath);
+            Row(fields, I18n.T("ورودی با گیرندهٔ خارجی"), ingest);
+            Row(fields, I18n.T("راهنمای ورودی"), LabelOf(I18n.T("گیرندهٔ محلی: rtmp://127.0.0.1:PORT/PATH با کلید خالی در OBS. برای گیرندهٔ خارجی مدیریت محلی را خاموش کنید."), 9, false), 55);
+            updateSource = Choice(new[] {"Auto", "GitHub", "Server"}, settings.UpdateSource);
+            updateSource.Format += (s, e) => e.Value = Convert.ToString(e.ListItem) == "Auto" ? I18n.T("گیت‌هاب و سرور") : Convert.ToString(e.ListItem) == "Server" ? I18n.T("سرور") : "GitHub";
+            githubRepo = Input(settings.GithubRepository); githubToken = Input(settings.GithubToken, true); updateServer = Input(settings.UpdateServer);
+            Row(fields, I18n.T("منبع آپدیت"), updateSource); Row(fields, I18n.T("مخزن GitHub"), githubRepo); Row(fields, I18n.T("توکن GitHub اختیاری"), githubToken);
+            Row(fields, I18n.T("آدرس پوشهٔ آپدیت"), updateServer);
+            Row(fields, I18n.T("راهنمای آپدیت"), LabelOf(I18n.T("آدرس خالی: releases/ روی سرور انتخابی. مخزن خصوصی به توکن خواندن Contents نیاز دارد؛ کلید خصوصی امضا در برنامه نیست."), 9, false), 55);
             var actions = new FlowLayoutPanel {Dock = DockStyle.Fill, WrapContents = false};
             actions.Controls.AddRange(new Control[] {save, update,
-                ButtonOf("مرکز کنترل", 116, (s, e) => Open("control")),
-                ButtonOf("گزارش", 80, (s, e) => Process.Start("explorer.exe", Engine.Quote(Settings.Folder)))});
-            Row(fields, "نسخه " + Assembly.GetExecutingAssembly().GetName().Version.ToString(3), actions, 50);
+                ButtonOf(I18n.T("مرکز کنترل"), 116, (s, e) => Open("control")),
+                ButtonOf(I18n.T("گزارش"), 80, (s, e) => Process.Start("explorer.exe", Engine.Quote(Settings.Folder)))});
+            Row(fields, I18n.T("نسخه ") + Assembly.GetExecutingAssembly().GetName().Version.ToString(3), actions, 50);
             var tools = new FlowLayoutPanel {Dock = DockStyle.Fill, WrapContents = false};
             tools.Controls.AddRange(new Control[] {
-                ButtonOf("تست اتصال و ورودی", 170, async (s, e) => await TestInputs()),
-                ButtonOf("بازگشت نسخه", 130, (s, e) => Rollback())});
-            Row(fields, "عیب‌یابی", tools, 50);
+                ButtonOf(I18n.T("تست اتصال و ورودی"), 170, async (s, e) => await TestInputs()),
+                ButtonOf(I18n.T("بازگشت نسخه"), 130, (s, e) => Rollback())});
+            Row(fields, I18n.T("عیب‌یابی"), tools, 50);
             options.Controls.Add(fields);
             banner = LabelOf("", 10, false);
             banner.ForeColor = muted;
-            var footer = new TableLayoutPanel {Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2};
+            var footer = new TableLayoutPanel {Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3};
             footer.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             footer.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             issue = LabelOf("", 10, true);
             issue.ForeColor = danger;
             footer.Controls.Add(issue, 0, 0);
             footer.Controls.Add(banner, 0, 1);
+            var credit = new LinkLabel {Text = "Amir Rahimi · GitHub", Dock = DockStyle.Fill, RightToLeft = RightToLeft.No,
+                TextAlign = ContentAlignment.MiddleLeft, LinkColor = navy};
+            credit.LinkClicked += (s, e) => Process.Start("https://github.com/aa70027");
+            footer.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+            footer.Controls.Add(credit, 0, 2);
             layout.Controls.Add(footer, 0, 2);
 
             var menu = new ContextMenuStrip();
-            menu.Items.Add("نمایش برنامه", null, (s, e) => RestoreWindow());
-            menu.Items.Add("شروع", null, async (s, e) => await StartStream());
-            menu.Items.Add("مکث", null, async (s, e) => await StopStream(true));
-            menu.Items.Add("توقف", null, async (s, e) => await StopStream(false));
-            menu.Items.Add("خروج", null, (s, e) => Exit());
+            menu.Items.Add(I18n.T("نمایش برنامه"), null, (s, e) => RestoreWindow());
+            menu.Items.Add(I18n.T("شروع"), null, async (s, e) => await StartStream());
+            menu.Items.Add(I18n.T("مکث"), null, async (s, e) => await StopStream(true));
+            menu.Items.Add(I18n.T("توقف"), null, async (s, e) => await StopStream(false));
+            menu.Items.Add(I18n.T("خروج"), null, (s, e) => Exit());
             tray.Icon = stopIcon;
             tray.Text = "ZRMM Studio - Stopped";
             tray.ContextMenuStrip = menu;
@@ -271,9 +316,39 @@ namespace Zrmm
             {
                 if (this.activate.WaitOne(0)) RestoreWindow();
                 PaintStatus();
+                await PollObs();
                 await PollRemote();
             };
             timer.Start();
+            I18n.Apply(this);
+            PaintStatus();
+        }
+
+        private static TextBox Input(string value, bool secret = false)
+        { return new TextBox {Text = value, UseSystemPasswordChar = secret, RightToLeft = RightToLeft.No}; }
+        private static NumericUpDown Number(int value)
+        { return new NumericUpDown {Minimum = 1, Maximum = 65535, Value = Math.Max(1, Math.Min(65535, value))}; }
+        private static ComboBox Choice(string[] values, string selected)
+        {
+            var input = new ComboBox {DropDownStyle = ComboBoxStyle.DropDownList, FormattingEnabled = true};
+            input.Items.AddRange(values); input.SelectedItem = selected; if (input.SelectedIndex < 0) input.SelectedIndex = 0;
+            return input;
+        }
+        private bool UsesObs { get { return settings.Video || settings.AudioSource == "OBS"; } }
+        private async Task PollObs()
+        {
+            if (closing || obsPolling || stopInProgress || !settings.ObsControl || (DateTime.UtcNow - lastObsPoll).TotalSeconds < 4) return;
+            obsPolling = true; lastObsPoll = DateTime.UtcNow;
+            string previous = obsClient.Error;
+            try { await obsClient.Refresh(settings); }
+            catch (Exception error) { if (previous != obsClient.Error) engine.Log(error.Message, "warning", "obs-control"); }
+            finally { obsPolling = false; }
+        }
+        private async Task TestObs()
+        {
+            if (!SaveSettings()) return;
+            try { await obsClient.Refresh(settings); banner.Text = I18n.T("اتصال WebSocket موفق بود."); }
+            catch (Exception error) { banner.Text = error.Message; engine.Log(error.Message, "error", "obs-control"); }
             PaintStatus();
         }
 
@@ -316,20 +391,20 @@ namespace Zrmm
         private static string EncoderName(string value)
         {
             switch (value) {
-                case "Auto": return "انتخاب خودکار GPU / CPU";
-                case "h264_nvenc": return "کارت گرافیک NVIDIA";
-                case "h264_qsv": return "گرافیک Intel Quick Sync";
-                case "h264_amf": return "کارت گرافیک AMD";
-                default: return "پردازندهٔ اصلی CPU";
+                case "Auto": return I18n.T("انتخاب خودکار GPU / CPU");
+                case "h264_nvenc": return I18n.T("کارت گرافیک NVIDIA");
+                case "h264_qsv": return I18n.T("گرافیک Intel Quick Sync");
+                case "h264_amf": return I18n.T("کارت گرافیک AMD");
+                default: return I18n.T("پردازندهٔ اصلی CPU");
             }
         }
 
         private void PaintTrack(RichTextBox box, Track track, string extra)
         {
-            string text = "ضبط " + track.Recording + "  ·  ارسال " + track.Sending +
-                "\nصف " + track.Pending + " قطعه  ·  قدیمی‌ترین " + track.Oldest + " ثانیه" +
-                "\nآخرین تأیید " + (track.LastAck.HasValue ? track.LastAck.Value.ToString("HH:mm:ss") : "—") +
-                "  ·  منقضی " + track.Expired + "\n" + extra +
+            string text = I18n.T("ضبط ") + I18n.T(track.Recording) + I18n.T("  ·  ارسال ") + I18n.T(track.Sending) +
+                I18n.T("\nصف ") + track.Pending + I18n.T(" قطعه  ·  قدیمی‌ترین ") + track.Oldest + I18n.T(" ثانیه") +
+                I18n.T("\nآخرین تأیید ") + (track.LastAck.HasValue ? track.LastAck.Value.ToString("HH:mm:ss") : "—") +
+                I18n.T("  ·  منقضی ") + track.Expired + "\n" + extra +
                 (track.Error == null ? "" : "\n" + track.Error);
             if (box.Text == text) return;
             box.Text = text;
@@ -354,7 +429,7 @@ namespace Zrmm
 
         private async Task PollRemote()
         {
-            if (!detected || polling || closing || settings.Token.Length == 0 || (DateTime.UtcNow - lastPoll).TotalSeconds < 4) return;
+            if (!detected || polling || stopInProgress || closing || settings.Token.Length == 0 || (DateTime.UtcNow - lastPoll).TotalSeconds < 4) return;
             polling = true;
             lastPoll = DateTime.UtcNow;
             try
@@ -364,12 +439,10 @@ namespace Zrmm
                 if (command == null) return;
                 var applied = RemoteCommand.Load();
                 if (applied != null && applied.id == command.id) { await engine.AcknowledgeCommand(applied); return; }
-                engine.Log("فرمان تحت وب: " + command.action, "info", "remote");
-                if (command.action == "start") await StartStream();
-                else await StopStream(command.action == "pause");
-                command.ok = command.action == "start" ? engine.Running : !engine.Busy;
-                command.message = command.ok ? (command.action == "start" ? "ارسال در ویندوز شروع شد." : "ارسال در ویندوز متوقف شد.") :
-                    engine.GeneralError ?? "فرمان در برنامه اجرا نشد.";
+                engine.Log(I18n.T("فرمان تحت وب: ") + command.action, "info", "remote");
+                command.ok = command.action == "start" ? await StartStream(false) : await StopStream(command.action == "pause");
+                command.message = command.ok ? (command.action == "start" ? I18n.T("ارسال در ویندوز شروع شد.") : I18n.T("ارسال در ویندوز متوقف شد.")) :
+                    engine.GeneralError ?? I18n.T("فرمان در برنامه اجرا نشد.");
                 command.Save();
                 await engine.AcknowledgeCommand(command);
             }
@@ -379,7 +452,7 @@ namespace Zrmm
                 if (!closing && lastRemoteFailure != error.Message)
                 {
                     lastRemoteFailure = error.Message;
-                    engine.Log("کنترل تحت وب: " + error.Message, "warning", "remote");
+                    engine.Log(I18n.T("کنترل تحت وب: ") + error.Message, "warning", "remote");
                 }
             }
             finally { polling = false; }
@@ -397,7 +470,7 @@ namespace Zrmm
         private async Task Initialize()
         {
             if (trayOnly) Hide();
-            banner.Text = "در حال بررسی انکودرها و ورودی‌های صدا…";
+            banner.Text = I18n.T("در حال بررسی انکودرها و ورودی‌های صدا…");
             Task buffer = CheckBuffer();
             try
             {
@@ -405,8 +478,8 @@ namespace Zrmm
                 var codecs = Task.Run(() => Engine.Encoders());
                 foreach (var name in await devices) source.Items.Add(name);
                 gpu.AddRange(await codecs);
-                engine.Log("ورودی‌های صدا: " + String.Join(" | ", source.Items.Cast<object>()));
-                engine.Log("انکودرهای سخت‌افزاری تأییدشده: " + (gpu.Count == 0 ? "CPU" : String.Join(", ", gpu)));
+                engine.Log(I18n.T("ورودی‌های صدا: ") + String.Join(" | ", source.Items.Cast<object>()));
+                engine.Log(I18n.T("انکودرهای سخت‌افزاری تأییدشده: ") + (gpu.Count == 0 ? "CPU" : String.Join(", ", gpu)));
                 foreach (var name in gpu) encoder.Items.Add(name);
                 encoder.SelectedItem = encoder.Items.Contains(settings.Encoder) ? settings.Encoder : "Auto";
                 if (settings.Video || settings.AudioSource == "OBS") engine.PrepareReceiver();
@@ -424,12 +497,12 @@ namespace Zrmm
             try
             {
                 await engine.RefreshBuffer();
-                banner.Text = "بافر سرور دریافت شد.";
+                banner.Text = I18n.T("بافر سرور دریافت شد.");
             }
             catch (Exception error)
             {
-                banner.Text = "تنظیم بافر هنوز از سرور تأیید نشده است. آخرین مقدار معتبر فعال است.";
-                engine.Log("دریافت تنظیمات سرور: " + error.Message, "error", "server");
+                banner.Text = I18n.T("تنظیم بافر هنوز از سرور تأیید نشده است. آخرین مقدار معتبر فعال است.");
+                engine.Log(I18n.T("دریافت تنظیمات سرور: ") + error.Message, "error", "server");
             }
         }
 
@@ -437,15 +510,16 @@ namespace Zrmm
         {
             if (engine.Busy)
             {
-                banner.Text = "برای تغییر تنظیمات ابتدا پخش را متوقف کنید.";
+                banner.Text = I18n.T("برای تغییر تنظیمات ابتدا پخش را متوقف کنید.");
                 return false;
             }
+            var previous = settings.Copy();
             try
             {
                 Uri validated;
                 if (!Uri.TryCreate(endpoint.Text.Trim(), UriKind.Absolute, out validated) ||
                     (validated.Scheme != "https" && !(validated.IsLoopback && validated.Scheme == "http")))
-                    throw new InvalidOperationException("آدرس سرور باید HTTPS باشد.");
+                    throw new InvalidOperationException(I18n.T("آدرس سرور باید HTTPS باشد."));
                 settings.Server = endpoint.Text.Trim();
                 settings.Token = token.Text.Trim();
                 settings.AudioSource = source.Text.Trim();
@@ -455,32 +529,67 @@ namespace Zrmm
                 settings.AutoStart = launch.Checked;
                 settings.Radio = radio.Checked;
                 settings.Video = picture.Checked;
+                bool receiverChanged = settings.ManageReceiver != manageReceiver.Checked || settings.ReceiverPort != (int)receiverPort.Value || settings.ObsPath != obsPath.Text.Trim();
+                settings.Language = Convert.ToString(language.SelectedItem);
+                settings.VideoQuality = Convert.ToString(qualityMode.SelectedItem);
+                settings.Notifications = notifications.Checked; settings.ObsControl = obsControl.Checked;
+                settings.RunAtLogin = runAtLogin.Checked;
+                settings.ObsHost = obsHost.Text.Trim(); settings.ObsPort = (int)obsPort.Value; settings.ObsPassword = obsPassword.Text;
+                settings.ManageReceiver = manageReceiver.Checked; settings.ReceiverPort = (int)receiverPort.Value; settings.ObsPath = obsPath.Text.Trim();
+                settings.IngestUrl = ingest.Text.Trim(); settings.GithubRepository = githubRepo.Text.Trim(); settings.GithubToken = githubToken.Text.Trim();
+                settings.UpdateServer = updateServer.Text.Trim(); settings.UpdateSource = Convert.ToString(updateSource.SelectedItem);
+                settings.Validate();
                 settings.Save();
-                banner.Text = "تنظیمات ذخیره شد.";
-                engine.Log("تنظیمات ذخیره شد؛ صدا=" + settings.AudioSource + "؛ تصویر=" + settings.Video +
-                    "؛ انکودر=" + settings.Encoder + "؛ طول قطعه=" + settings.Seconds);
+                using (var startup = Registry.CurrentUser.CreateSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run"))
+                {
+                    if (settings.RunAtLogin) startup.SetValue("ZRMM Studio", Engine.Quote(Application.ExecutablePath) + " --tray");
+                    else startup.DeleteValue("ZRMM Studio", false);
+                }
+                if (receiverChanged) engine.ResetReceiver();
+                I18n.Current = settings.Language; I18n.Apply(this); logRevision = -1;
+                foreach (ToolStripItem item in tray.ContextMenuStrip.Items) item.Text = I18n.T(item.Text);
+                banner.Text = I18n.T("تنظیمات ذخیره شد.");
+                engine.Log(I18n.T("تنظیمات ذخیره شد؛ صدا=") + settings.AudioSource + I18n.T("؛ تصویر=") + settings.Video +
+                    I18n.T("؛ انکودر=") + settings.Encoder + I18n.T("؛ طول قطعه=") + settings.Seconds);
                 return true;
             }
-            catch (Exception error) { banner.Text = error.Message; engine.Log(error.Message, "error", "settings"); return false; }
+            catch (Exception error) { settings.Restore(previous); banner.Text = error.Message; engine.Log(error.Message, "error", "settings"); return false; }
         }
 
-        private Task StartStream()
+        private async Task<bool> StartStream(bool applyInputs = true)
         {
-            if (!detected || engine.Busy) return Task.FromResult(0);
-            if (!SaveSettings()) return Task.FromResult(0);
-            try { engine.Start(gpu); tabs.SelectedIndex = 0; }
+            if (engine.Running)
+            {
+                try { if (settings.ObsControl && UsesObs) await obsClient.SetStreaming(settings, true); return true; }
+                catch (Exception error) { engine.GeneralError = error.Message; engine.Log(error.Message, "error", "obs-control"); return false; }
+            }
+            if (!detected || engine.Busy || stopInProgress || applyInputs && !SaveSettings()) return false;
+            stopInProgress = true;
+            try
+            {
+                if (UsesObs) engine.PrepareReceiver();
+                if (settings.ObsControl && UsesObs) await obsClient.SetStreaming(settings, true);
+                engine.Start(gpu); tabs.SelectedIndex = 0;
+                return engine.Running;
+            }
             catch (Exception error)
-            { engine.GeneralError = error.Message; banner.Text = error.Message; engine.Log(error.Message, "error", "start"); }
-            PaintStatus();
-            return Task.FromResult(0);
+            { engine.GeneralError = error.Message; banner.Text = error.Message; engine.Log(error.Message, "error", "start"); return false; }
+            finally { stopInProgress = false; PaintStatus(); }
         }
 
-        private async Task StopStream(bool hold)
+        private async Task<bool> StopStream(bool hold)
         {
-            if (stopInProgress) return;
+            if (stopInProgress) return false;
             stopInProgress = true;
             PaintStatus();
-            try { await engine.Stop(hold); }
+            try
+            {
+                await engine.Stop(hold);
+                if (!hold && settings.ObsControl && UsesObs) await obsClient.SetStreaming(settings, false);
+                return !engine.Busy;
+            }
+            catch (Exception error)
+            { engine.GeneralError = error.Message; banner.Text = error.Message; engine.Log(error.Message, "error", "stop"); return false; }
             finally { stopInProgress = false; PaintStatus(); }
         }
 
@@ -490,40 +599,43 @@ namespace Zrmm
             bool running = engine.Running;
             var causes = new List<string>();
             if (engine.GeneralError != null) causes.Add(engine.GeneralError);
-            else if (detected && settings.Token.Length > 0 && !engine.ServerOnline) causes.Add("ارتباط با سرور برقرار نیست.");
+            else if (detected && settings.Token.Length > 0 && !engine.ServerOnline) causes.Add(I18n.T("ارتباط با سرور برقرار نیست."));
             if (running)
             {
+                if (settings.ObsControl && UsesObs && (!obsClient.Connected || !obsClient.Streaming || obsClient.Reconnecting)) causes.Add(I18n.T("استریم OBS آماده نیست؛ اتصال و وضعیت OBS را بررسی کنید."));
                 if (engine.Audio.Error != null) causes.Add(FriendlyError(engine.Audio));
                 if (engine.Video.Error != null) causes.Add(FriendlyError(engine.Video));
-                if (QueueAlert(engine.Audio)) causes.Add("صف صدا در حال افزایش است.");
-                if (QueueAlert(engine.Video)) causes.Add("صف تصویر در حال افزایش است.");
-                if (engine.Video.State == "priority_audio") causes.Add("ارسال تصویر برای تخلیهٔ صف صدا مکث شده است.");
+                if (QueueAlert(engine.Audio)) causes.Add(I18n.T("صف صدا در حال افزایش است."));
+                if (QueueAlert(engine.Video)) causes.Add(I18n.T("صف تصویر در حال افزایش است."));
+                if (engine.Video.State == "priority_audio") causes.Add(I18n.T("ارسال تصویر برای تخلیهٔ صف صدا مکث شده است."));
             }
             bool failure = causes.Count > 0;
             BackColor = failure ? blush : mint;
             tabs.TabPages[0].BackColor = BackColor;
-            summary.Text = running ? "پخش فعال" : engine.Paused ? "پخش در مکث" : "پخش متوقف";
+            summary.Text = running ? I18n.T("پخش فعال") : engine.Paused ? I18n.T("پخش در مکث") : I18n.T("پخش متوقف");
             summary.ForeColor = running ? success : danger;
-            issue.Text = failure ? String.Join(" · ", causes) : "سرویس آماده است";
+            issue.Text = failure ? String.Join(" · ", causes) : I18n.T("سرویس آماده است");
             issue.ForeColor = failure ? danger : success;
             string cause = failure ? causes[0] : "";
-            if (failure && (!previousFailure || cause != lastIssue && (DateTime.UtcNow - lastNotification).TotalSeconds > 30))
+            if (settings.Notifications && failure && (!previousFailure || cause != lastIssue && (DateTime.UtcNow - lastNotification).TotalSeconds > 30))
             {
-                tray.ShowBalloonTip(7000, "اختلال در ZRMM Studio", cause.Length > 240 ? cause.Substring(0, 240) : cause, ToolTipIcon.Error);
+                tray.ShowBalloonTip(7000, I18n.T("اختلال در ZRMM Studio"), cause.Length > 240 ? cause.Substring(0, 240) : cause, ToolTipIcon.Error);
                 lastNotification = DateTime.UtcNow;
             }
             previousFailure = failure;
             lastIssue = cause;
             if (engine.GeneralError != null) banner.Text = engine.GeneralError;
-            PaintTrack(audio, engine.Audio, "ورودی " + settings.AudioSource + " · سطح " + engine.AudioPeak);
-            PaintTrack(video, engine.Video, engine.Quality + " · " + EncoderName(engine.Encoder) + "\n" + engine.QualityReason);
-            network.Text = (engine.ServerOnline ? "ارتباط با سرور برقرار است" : "ارتباط با سرور برقرار نیست") +
-                " · بافر " + settings.Buffer + " ثانیه\nسرعت ارسال اخیر صدا " + Rate(engine.AudioKbps) +
-                " · تصویر " + Rate(engine.UploadKbps) + " · زمان تأیید " + engine.ResponseMs + " میلی‌ثانیه";
+            PaintTrack(audio, engine.Audio, I18n.T("ورودی ") + settings.AudioSource + I18n.T(" · سطح ") + engine.AudioPeak);
+            PaintTrack(video, engine.Video, engine.Quality + " · " + (settings.VideoQuality == "Original" ? "OBS" : EncoderName(engine.Encoder)) + "\n" + I18n.T(engine.QualityReason));
+            network.Text = (engine.ServerOnline ? I18n.T("ارتباط با سرور برقرار است") : I18n.T("ارتباط با سرور برقرار نیست")) +
+                I18n.T(" · بافر ") + settings.Buffer + I18n.T(" ثانیه\nسرعت ارسال اخیر صدا ") + Rate(engine.AudioKbps) +
+                I18n.T(" · تصویر ") + Rate(engine.UploadKbps) + I18n.T(" · زمان تأیید ") + engine.ResponseMs + I18n.T(" میلی‌ثانیه");
             network.ForeColor = engine.ServerOnline ? ink : danger;
+            obsStatus.Text = !settings.ObsControl ? I18n.T("کنترل OBS غیرفعال است") : !obsClient.Connected ? I18n.T("OBS: اتصال برقرار نیست") : obsClient.Reconnecting ? I18n.T("OBS: در حال اتصال مجدد") : obsClient.Streaming ? I18n.T("OBS: استریم فعال") : I18n.T("OBS: استریم متوقف");
+            obsStatus.ForeColor = settings.ObsControl && obsClient.Connected && obsClient.Streaming && !obsClient.Reconnecting ? success : danger;
             start.Enabled = detected && !engine.Busy && !stopInProgress;
             pause.Enabled = running && !stopInProgress;
-            stop.Enabled = (running || engine.Paused) && !stopInProgress;
+            stop.Enabled = (running || engine.Paused || obsClient.Streaming || engine.GeneralError != null) && !stopInProgress;
             save.Enabled = !engine.Busy;
             Icon status = failure ? errorIcon : running ? playIcon : engine.Paused ? pauseIcon : stopIcon;
             if (tray.Icon != status) tray.Icon = status;
@@ -552,8 +664,8 @@ namespace Zrmm
 
         private void PaintLogs()
         {
-            logSummary.Text = "۲۰۰۰ رویداد اخیر · ۵۰۰ خطای جداگانه · خطاهای منتظر ارسال " + engine.Logs.PendingCount +
-                "\n" + engine.ReportState + (engine.Logs.StorageError == null ? "" : " · خطای ذخیرهٔ لاگ " + engine.Logs.StorageError);
+            logSummary.Text = I18n.T("۲۰۰۰ رویداد اخیر · ۵۰۰ خطای جداگانه · خطاهای منتظر ارسال ") + engine.Logs.PendingCount +
+                "\n" + engine.ReportState + (engine.Logs.StorageError == null ? "" : I18n.T(" · خطای ذخیرهٔ لاگ ") + engine.Logs.StorageError);
             int revision = engine.Logs.Revision;
             if (revision == logRevision) return;
             int scroll = logTable.FirstDisplayedScrollingRowIndex;
@@ -566,7 +678,7 @@ namespace Zrmm
                 DateTime date;
                 string time = DateTime.TryParse(entry.time, null, System.Globalization.DateTimeStyles.RoundtripKind, out date)
                     ? date.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : entry.time;
-                string level = entry.level == "error" ? "خطا" : entry.level == "warning" ? "هشدار" : "رویداد";
+                string level = entry.level == "error" ? I18n.T("خطا") : entry.level == "warning" ? I18n.T("هشدار") : I18n.T("رویداد");
                 int row = logTable.Rows.Add(time, level, entry.source, entry.message);
                 if (entry.level == "error") logTable.Rows[row].DefaultCellStyle.BackColor = blush;
                 else if (entry.level == "warning") logTable.Rows[row].DefaultCellStyle.BackColor = Color.FromArgb(255, 245, 215);
@@ -621,40 +733,40 @@ namespace Zrmm
 
         private async Task TestInputs()
         {
-            banner.Text = "در حال بررسی سرور، ورودی و فضای دیسک…";
+            banner.Text = I18n.T("در حال بررسی سرور، ورودی و فضای دیسک…");
             try
             {
-                if (engine.Busy) { banner.Text = "تست ورودی را قبل از شروع پخش اجرا کنید."; return; }
+                if (engine.Busy) { banner.Text = I18n.T("تست ورودی را قبل از شروع پخش اجرا کنید."); return; }
                 if (!SaveSettings()) return;
                 await engine.RefreshBuffer();
-                string input = settings.AudioSource == "OBS" ? Engine.Obs : "audio=" + settings.AudioSource;
+                string input = settings.AudioSource == "OBS" ? settings.InputUrl : "audio=" + settings.AudioSource;
                 string args = settings.AudioSource == "OBS" ? "-rw_timeout 3500000 -i " + input :
                     "-f dshow -i " + Engine.Quote(input);
                 string probe = await Task.Run(() =>
                 {
                     bool success;
                     string detail = Engine.ToolOutput("-hide_banner -loglevel error " + args + " -map 0:a:0 -t 1 -f null -", 5500, out success);
-                    engine.Log("تست ورودی صدا: " + (success ? "موفق" : detail), success ? "info" : "error", "audio");
-                    var audioState = success ? "صدا آماده" : "صدا در دسترس نیست";
+                    engine.Log(I18n.T("تست ورودی صدا: ") + (success ? I18n.T("موفق") : detail), success ? "info" : "error", "audio");
+                    var audioState = success ? I18n.T("صدا آماده") : I18n.T("صدا در دسترس نیست");
                     if (!settings.Video) return audioState;
-                    detail = Engine.ToolOutput("-hide_banner -loglevel error -rw_timeout 3500000 -i " + Engine.Obs +
+                    detail = Engine.ToolOutput("-hide_banner -loglevel error -rw_timeout 3500000 -i " + Engine.Quote(settings.InputUrl) +
                         " -map 0:v:0 -frames:v 1 -f null -", 5500, out success);
-                    engine.Log("تست ورودی تصویر: " + (success ? "موفق" : detail), success ? "info" : "error", "video");
-                    return audioState + (success ? " · تصویر OBS آماده" : " · تصویر OBS در دسترس نیست");
+                    engine.Log(I18n.T("تست ورودی تصویر: ") + (success ? I18n.T("موفق") : detail), success ? "info" : "error", "video");
+                    return audioState + (success ? I18n.T(" · تصویر OBS آماده") : I18n.T(" · تصویر OBS در دسترس نیست"));
                 });
                 var disk = new DriveInfo(Path.GetPathRoot(Settings.Folder));
-                banner.Text = "سرور متصل · " + probe + " · فضای آزاد " +
+                banner.Text = I18n.T("سرور متصل · ") + probe + I18n.T(" · فضای آزاد ") +
                     (disk.AvailableFreeSpace / 1073741824.0).ToString("0.0") + " GB";
                 if (settings.Token.Length != 0)
-                    banner.Text += " · تست آپلود " + await engine.Probe() + " kbps";
+                    banner.Text += I18n.T(" · تست آپلود ") + await engine.Probe() + " kbps";
             }
             catch (Exception error)
-            { banner.Text = "تست: " + error.Message; engine.Log(error.ToString(), "error", "test"); }
+            { banner.Text = I18n.T("تست: ") + error.Message; engine.Log(error.ToString(), "error", "test"); }
         }
 
         private void Rollback()
         {
-            if (engine.Busy) { banner.Text = "بعد از پایان پخش نسخه را عوض کنید."; return; }
+            if (engine.Busy) { banner.Text = I18n.T("بعد از پایان پخش نسخه را عوض کنید."); return; }
             string installer = Path.Combine(Directory.GetParent(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\')).FullName,
                 "ZRMM-Studio-Setup.exe");
             try { Process.Start(installer, "--rollback"); Exit(); }
@@ -666,21 +778,21 @@ namespace Zrmm
             update.Enabled = false;
             try
             {
-                var release = await Updates.Check();
+                var release = await Updates.Check(settings);
                 if (release == null)
                 {
-                    if (interactive) banner.Text = "آخرین نسخه نصب است.";
+                    if (interactive) banner.Text = I18n.T("آخرین نسخه نصب است.");
                     return;
                 }
-                if (engine.Busy) { banner.Text = "نصب آپدیت بعد از پایان پخش امکان‌پذیر است."; return; }
-                banner.Text = "در حال دریافت و بررسی امضای آپدیت…";
-                string installer = await Updates.Download(release, settings.Token);
-                if (engine.Busy) { banner.Text = "آپدیت دریافت شد. بعد از پایان پخش آن را نصب کنید."; return; }
-                Process.Start(installer, "--update");
+                if (engine.Busy) { banner.Text = I18n.T("نصب آپدیت بعد از پایان پخش امکان‌پذیر است."); return; }
+                banner.Text = I18n.T("در حال دریافت و بررسی امضای آپدیت…");
+                string installer = await Updates.Download(release);
+                if (engine.Busy) { banner.Text = I18n.T("آپدیت دریافت شد. بعد از پایان پخش آن را نصب کنید."); return; }
+                Process.Start(installer, "--update --language=" + settings.Language);
                 Exit();
             }
             catch (Exception error)
-            { if (interactive) banner.Text = "آپدیت: " + error.Message; engine.Log(error.Message, "error", "update"); }
+            { if (interactive) banner.Text = I18n.T("آپدیت: ") + error.Message; engine.Log(error.Message, "error", "update"); }
             finally { update.Enabled = true; }
         }
 
@@ -711,14 +823,14 @@ namespace Zrmm
         }
 
         private static string Rate(int kbps)
-        { return kbps > 0 ? (kbps / 1000.0).ToString("0.00") + " مگابیت‌برثانیه" : "در انتظار ارسال"; }
+        { return kbps > 0 ? (kbps / 1000.0).ToString("0.00") + I18n.T(" مگابیت‌برثانیه") : I18n.T("در انتظار ارسال"); }
 
         private static string FriendlyError(Track track)
         {
-            string name = track.Name == "audio" ? "صدا" : "تصویر";
-            if (track.CaptureError != null) return "دریافت یا فشرده‌سازی " + name + " متوقف شده است؛ جزئیات در گزارش‌هاست.";
-            if ((track.UploadError ?? "").Contains("401")) return "کلید اتصال پذیرفته نشد؛ تنظیمات را بررسی کنید.";
-            return "ارسال " + name + " به سرور دچار خطا شده است.";
+            string name = track.Name == "audio" ? I18n.T("صدا") : I18n.T("تصویر");
+            if (track.CaptureError != null) return I18n.T("دریافت یا فشرده‌سازی ") + name + I18n.T(" متوقف شده است؛ جزئیات در گزارش‌هاست.");
+            if ((track.UploadError ?? "").Contains("401")) return I18n.T("کلید اتصال پذیرفته نشد؛ تنظیمات را بررسی کنید.");
+            return I18n.T("ارسال ") + name + I18n.T(" به سرور دچار خطا شده است.");
         }
 
         private static Icon LoadAppIcon()
@@ -740,6 +852,7 @@ namespace Zrmm
                 return;
             }
             timer.Stop();
+            obsClient.Dispose();
             engine.Shutdown();
             tray.Visible = false;
             tray.Dispose();

@@ -1,0 +1,44 @@
+using System;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Zrmm;
+
+internal static class TestRemoteObs
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        var settings = new Settings {Server = args[0], Token = "remote-obs-test", ObsPort = Int32.Parse(args[1]),
+            ObsPassword = "fixture-password", ReceiverPort = Int32.Parse(args[2]), Notifications = false, Encoder = "libx264", Language = "en"};
+        settings.Save();
+        Application.EnableVisualStyles();
+        using (var activate = new EventWaitHandle(false, EventResetMode.AutoReset))
+        using (var form = new StudioForm(false, activate))
+        {
+            IntPtr handle = form.Handle;
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var type = typeof(StudioForm);
+            ((System.Windows.Forms.Timer)type.GetField("timer", flags).GetValue(form)).Stop();
+            type.GetField("detected", flags).SetValue(form, true);
+            try
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    if (i == 4) ((Settings)type.GetField("settings", flags).GetValue(form)).ObsPassword = "wrong";
+                    type.GetField("lastPoll", flags).SetValue(form, DateTime.MinValue);
+                    var task = (Task)type.GetMethod("PollRemote", flags).Invoke(form, null);
+                    var deadline = DateTime.UtcNow.AddSeconds(12);
+                    while (!task.IsCompleted && DateTime.UtcNow < deadline) { Application.DoEvents(); Thread.Sleep(10); }
+                    if (!task.IsCompleted) throw new Exception("Remote OBS command timed out");
+                    task.GetAwaiter().GetResult();
+                }
+                Console.WriteLine("PASS: real form remote-command path completed start/start/stop/stop/auth-failure");
+                return 0;
+            }
+            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+            finally { type.GetMethod("Exit", flags).Invoke(form, null); }
+        }
+    }
+}

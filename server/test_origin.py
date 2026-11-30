@@ -71,7 +71,7 @@ def test(ffmpeg, ffprobe):
                 published = list(db.execute("SELECT stamp, video FROM published ORDER BY seq"))
             assert published == [(start, "live"), (start + 5, "frozen"), (start + 10, "live")]
             master = get("/media/master.m3u8").decode()
-            assert all(f"{level}-d5.m3u8" in master for level in (360, 480, 720))
+            assert all(f"{level}-d5.m3u8" in master for level in (360, 480, 720, 1080))
             playlist = get("/media/360.m3u8").decode()
             assert playlist.count("#EXTINF:") == 3 and playlist.count("#EXT-X-DISCONTINUITY\n") == 1
             assert "#EXT-X-TARGETDURATION:5" in playlist

@@ -38,6 +38,7 @@ namespace Zrmm
         private readonly Timer flushTimer;
         private bool dirty;
         private readonly Func<string> secret;
+        public Func<string[]> AdditionalSecrets = () => new string[0];
         private readonly string version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         private int revision;
         public string StorageError { get; private set; }
@@ -87,6 +88,8 @@ namespace Zrmm
 
         private string Sanitize(string value)
         {
+            foreach (string sensitive in AdditionalSecrets())
+                if (!String.IsNullOrEmpty(sensitive)) value = value.Replace(sensitive, "[redacted]");
             string token = secret();
             if (!String.IsNullOrEmpty(token)) value = value.Replace(token, "[redacted]");
             value = Regex.Replace(value, "(?i)(Bearer\\s+)\\S+", "$1[redacted]");

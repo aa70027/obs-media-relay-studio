@@ -1,0 +1,1114 @@
+{
+  "پاسخ OBS معتبر نیست.": [
+    "Invalid OBS response.",
+    "استجابة OBS غير صالحة."
+  ],
+  "فرمان OBS ناموفق بود: ": [
+    "OBS command failed: ",
+    "فشل أمر OBS: "
+  ],
+  "احراز هویت OBS انجام نشد.": [
+    "OBS authentication failed.",
+    "فشلت مصادقة OBS."
+  ],
+  "OBS در حال اتصال مجدد است.": [
+    "OBS is reconnecting.",
+    "يعيد OBS الاتصال."
+  ],
+  "زمان اتصال به OBS تمام شد.": [
+    "OBS connection timed out.",
+    "انتهت مهلة الاتصال بـ OBS."
+  ],
+  "اتصال OBS: ": [
+    "OBS connection: ",
+    "اتصال OBS: "
+  ],
+  "آدرس سرور باید HTTPS باشد.": [
+    "The server URL must use HTTPS.",
+    "يجب أن يستخدم عنوان الخادم HTTPS."
+  ],
+  "آدرس آپدیت باید HTTPS باشد.": [
+    "The update URL must use HTTPS.",
+    "يجب أن يستخدم عنوان التحديث HTTPS."
+  ],
+  "مخزن گیت‌هاب باید به شکل owner/repository باشد.": [
+    "Use owner/repository for the GitHub repository.",
+    "أدخل مستودع GitHub بصيغة owner/repository."
+  ],
+  "تنظیمات اتصال OBS معتبر نیست.": [
+    "Invalid OBS connection settings.",
+    "إعدادات اتصال OBS غير صالحة."
+  ],
+  "آدرس ورودی تصویر معتبر نیست.": [
+    "Invalid video input URL.",
+    "عنوان إدخال الفيديو غير صالح."
+  ],
+  "گزینهٔ تنظیمات معتبر نیست.": [
+    "Invalid settings option.",
+    "خيار إعدادات غير صالح."
+  ],
+  "برای ادامه، ZRMM Studio را از کنار ساعت ببندید.": [
+    "Close ZRMM Studio from the system tray to continue.",
+    "أغلق ZRMM Studio من منطقة الإعلام للمتابعة."
+  ],
+  "آماده‌سازی فایل‌های نصب…": [
+    "Preparing installation files…",
+    "جارٍ تجهيز ملفات التثبيت…"
+  ],
+  "نصب ": [
+    "Installing ",
+    "تثبيت "
+  ],
+  "فایل‌ها و میان‌برهای برنامه نصب شدند.": [
+    "Application files and shortcuts installed.",
+    "تم تثبيت ملفات البرنامج والاختصارات."
+  ],
+  "حذف فایل‌های برنامه و میان‌برها…": [
+    "Removing application files and shortcuts…",
+    "جارٍ حذف ملفات البرنامج والاختصارات…"
+  ],
+  "حذف نصب پایان یافت.": [
+    "Uninstallation completed.",
+    "اكتمل إلغاء التثبيت."
+  ],
+  "نسخهٔ قبلی پیدا نشد.": [
+    "Previous version not found.",
+    "لم يتم العثور على الإصدار السابق."
+  ],
+  "نصب نشده": [
+    "Not installed",
+    "غير مثبت"
+  ],
+  "بررسی وضعیت اجرای برنامه…": [
+    "Checking running application…",
+    "جارٍ التحقق من تشغيل البرنامج…"
+  ],
+  "نصب ZRMM Studio": [
+    "ZRMM Studio Setup",
+    "تثبيت ZRMM Studio"
+  ],
+  "ZRMM STUDIO\nنصب و مدیریت برنامهٔ ویندوز": [
+    "ZRMM STUDIO\nWindows installation and maintenance",
+    "ZRMM STUDIO\nتثبيت برنامج Windows وإدارته"
+  ],
+  "در حال بررسی آخرین نسخه از سایت…": [
+    "Checking the latest online release…",
+    "جارٍ التحقق من أحدث إصدار عبر الإنترنت…"
+  ],
+  "در حال بررسی…": [
+    "Checking…",
+    "جارٍ التحقق…"
+  ],
+  "نصب / آپدیت": [
+    "Install / Update",
+    "تثبيت / تحديث"
+  ],
+  "نصب مجدد": [
+    "Reinstall",
+    "إعادة التثبيت"
+  ],
+  "حذف نصب": [
+    "Uninstall",
+    "إلغاء التثبيت"
+  ],
+  "نسخهٔ قبلی": [
+    "Previous version",
+    "الإصدار السابق"
+  ],
+  "خروج": [
+    "Exit",
+    "خروج"
+  ],
+  "اجرای برنامه": [
+    "Launch application",
+    "تشغيل البرنامج"
+  ],
+  "نسخهٔ نصب‌شده ": [
+    "Installed version ",
+    "الإصدار المثبت "
+  ],
+  " · نسخهٔ این بسته ": [
+    " · Package version ",
+    " · إصدار الحزمة "
+  ],
+  "\nآخرین نسخهٔ سایت ": [
+    "\nLatest online version ",
+    "\nأحدث إصدار عبر الإنترنت "
+  ],
+  " · بستهٔ جدیدتری منتشر شده است": [
+    " · A newer package is available",
+    " · تتوفر حزمة أحدث"
+  ],
+  " · این بسته به‌روز است": [
+    " · This package is up to date",
+    " · هذه الحزمة محدثة"
+  ],
+  "بررسی نسخهٔ سایت انجام شد.": [
+    "Online version check completed.",
+    "اكتمل التحقق من الإصدار عبر الإنترنت."
+  ],
+  " · نسخهٔ بسته ": [
+    " · Package version ",
+    " · إصدار الحزمة "
+  ],
+  "\nبررسی اینترنتی نسخه انجام نشد.": [
+    "\nOnline version check unavailable.",
+    "\nتعذر التحقق من الإصدار عبر الإنترنت."
+  ],
+  "بررسی نسخه: ": [
+    "Version check: ",
+    "التحقق من الإصدار: "
+  ],
+  "برای ادامه یکی از گزینه‌ها را انتخاب کنید.": [
+    "Choose an action to continue.",
+    "اختر إجراءً للمتابعة."
+  ],
+  "آمادهٔ نصب": [
+    "Ready to install",
+    "جاهز للتثبيت"
+  ],
+  "در حال حذف نصب…": [
+    "Uninstalling…",
+    "جارٍ إلغاء التثبيت…"
+  ],
+  "در حال نصب…": [
+    "Installing…",
+    "جارٍ التثبيت…"
+  ],
+  "عملیات با موفقیت پایان یافت.": [
+    "Operation completed successfully.",
+    "اكتملت العملية بنجاح."
+  ],
+  "عملیات با خطا متوقف شد.": [
+    "Operation stopped with an error.",
+    "توقفت العملية بسبب خطأ."
+  ],
+  "ثبت فایل گزارش ممکن نشد.": [
+    "Unable to write the log file.",
+    "تعذر حفظ ملف السجل."
+  ],
+  "اجرای برنامه با خطا متوقف شد.\n\n": [
+    "The application stopped with an error.\n\n",
+    "توقف البرنامج بسبب خطأ.\n\n"
+  ],
+  "\n\nگزارش خطا:\n": [
+    "\n\nError log:\n",
+    "\n\nسجل الأخطاء:\n"
+  ],
+  "متوقف": [
+    "Stopped",
+    "متوقف"
+  ],
+  "در انتظار": [
+    "Waiting",
+    "بانتظار"
+  ],
+  "کیفیت آغازین": [
+    "Initial quality",
+    "الجودة الأولية"
+  ],
+  "بدون تغییر": [
+    "Unchanged",
+    "بدون تغيير"
+  ],
+  "برنامه اجرا شد. نسخه ": [
+    "Application started. Version ",
+    "بدأ تشغيل البرنامج. الإصدار "
+  ],
+  "مقدار بافر سرور نامعتبر است.": [
+    "Invalid server buffer value.",
+    "قيمة التخزين المؤقت للخادم غير صالحة."
+  ],
+  "بافر سرور دریافت شد: ": [
+    "Server buffer received: ",
+    "تم استلام قيمة التخزين المؤقت: "
+  ],
+  " ثانیه؛ اختلاف ساعت ": [
+    " seconds; clock offset ",
+    " ثانية؛ فرق الساعة "
+  ],
+  " ثانیه.": [
+    " seconds.",
+    " ثانية."
+  ],
+  "در حال آماده‌سازی دریافت OBS روی ": [
+    "Preparing OBS receiver at ",
+    "جارٍ تجهيز مستقبل OBS على "
+  ],
+  "کلید ارسال را در تنظیمات وارد کنید.": [
+    "Enter the upload key in Settings.",
+    "أدخل مفتاح الإرسال في الإعدادات."
+  ],
+  "حداقل یکی از خروجی‌های صدا یا تصویر را فعال کنید.": [
+    "Enable at least one audio or video output.",
+    "فعّل مخرج صوت أو فيديو واحدًا على الأقل."
+  ],
+  "انکودر انتخابی در این سیستم قابل استفاده نیست.": [
+    "The selected encoder is unavailable on this computer.",
+    "المُرمّز المحدد غير متاح على هذا الجهاز."
+  ],
+  "ارسال مستقیم ویدئوی فشردهٔ OBS؛ بدون تغییر بیت‌ریت و ابعاد": [
+    "Forwarding compressed OBS video; bitrate and dimensions preserved",
+    "تمرير فيديو OBS المضغوط مع الحفاظ على معدل البت والأبعاد"
+  ],
+  "کیفیت آغازین؛ تنظیم خودکار متناسب با سرعت ارسال": [
+    "Initial quality; adapting to upload speed",
+    "الجودة الأولية؛ تكييف حسب سرعة الرفع"
+  ],
+  "کیفیت ثابت انتخاب‌شده": [
+    "Selected fixed quality",
+    "الجودة الثابتة المحددة"
+  ],
+  "شروع ضبط و ارسال؛ صدا=": [
+    "Capture and upload started; audio=",
+    "بدأ التسجيل والإرسال؛ الصوت="
+  ],
+  "، تصویر=": [
+    ", video=",
+    "، الفيديو="
+  ],
+  "، انکودر=": [
+    ", encoder=",
+    "، المُرمّز="
+  ],
+  "، طول قطعه=": [
+    ", segment duration=",
+    "، مدة المقطع="
+  ],
+  "مکث": [
+    "Pause",
+    "متوقف مؤقتًا"
+  ],
+  "پخش با درخواست اپراتور مکث شد.": [
+    "Broadcast paused by operator.",
+    "أوقف المشغّل البث مؤقتًا."
+  ],
+  "پخش با درخواست اپراتور متوقف شد.": [
+    "Broadcast stopped by operator.",
+    "أوقف المشغّل البث."
+  ],
+  "برنامه بسته شد.": [
+    "Application closed.",
+    "تم إغلاق البرنامج."
+  ],
+  "در انتظار OBS": [
+    "Waiting for OBS",
+    "بانتظار OBS"
+  ],
+  "در حال اتصال به ورودی": [
+    "Connecting to input",
+    "جارٍ الاتصال بالإدخال"
+  ],
+  "شروع FFmpeg؛ ورودی=": [
+    "Starting FFmpeg; input=",
+    "بدء FFmpeg؛ الإدخال="
+  ],
+  "؛ انکودر=": [
+    "; encoder=",
+    "؛ المُرمّز="
+  ],
+  "؛ کیفیت=": [
+    "; quality=",
+    "؛ الجودة="
+  ],
+  "فعال": [
+    "Active",
+    "نشط"
+  ],
+  "قطعهٔ اولیه برای هم‌ترازی زمان کنار گذاشته شد.": [
+    "Initial segment discarded for time alignment.",
+    "تم تجاهل المقطع الأول لمحاذاة التوقيت."
+  ],
+  "FFmpeg در مهلت مقرر قطعهٔ کامل تولید نکرد؛ فرایند دوباره اجرا می‌شود.": [
+    "FFmpeg produced no complete segment in time; restarting.",
+    "لم ينتج FFmpeg مقطعًا كاملاً خلال المهلة؛ جارٍ إعادة التشغيل."
+  ],
+  "FFmpeg متوقف شد؛ exit=": [
+    "FFmpeg stopped; exit=",
+    "توقف FFmpeg؛ رمز الخروج="
+  ],
+  "؛ قطعه‌های کامل=": [
+    "; completed segments=",
+    "؛ المقاطع المكتملة="
+  ],
+  "؛ ": [
+    "; ",
+    "؛ "
+  ],
+  "انکودر گرافیکی قطعه تولید نکرد؛ ارسال تصویر با CPU ادامه پیدا می‌کند.": [
+    "GPU encoder produced no segments; continuing with CPU.",
+    "لم ينتج مُرمّز الرسوم مقاطع؛ المتابعة باستخدام CPU."
+  ],
+  "فهرست قطعهٔ FFmpeg نامعتبر است.": [
+    "Invalid FFmpeg segment list.",
+    "قائمة مقاطع FFmpeg غير صالحة."
+  ],
+  "مدت قطعه نامعتبر است؛ مدت واقعی=": [
+    "Invalid segment duration; actual=",
+    "مدة المقطع غير صالحة؛ الفعلية="
+  ],
+  "؛ مدت تنظیم‌شده=": [
+    "; configured duration=",
+    "؛ المدة المحددة="
+  ],
+  "فایل قطعه کامل نشده یا خالی است: ": [
+    "Segment file is incomplete or empty: ",
+    "ملف المقطع غير مكتمل أو فارغ: "
+  ],
+  "قطعه وارد صف شد: ": [
+    "Segment queued: ",
+    "أضيف المقطع إلى قائمة الانتظار: "
+  ],
+  " بایت.": [
+    " bytes.",
+    " بايت."
+  ],
+  "اولویت با صدا": [
+    "Audio has priority",
+    "الأولوية للصوت"
+  ],
+  "در انتظار قطعه": [
+    "Waiting for segment",
+    "بانتظار مقطع"
+  ],
+  "خطای ارسال": [
+    "Upload error",
+    "خطأ إرسال"
+  ],
+  "اولویت ارسال صدا": [
+    "Audio upload priority",
+    "أولوية إرسال الصوت"
+  ],
+  "کاهش سرعت ارسال یا رشد صف تصویر": [
+    "Upload slowing or video queue growing",
+    "تباطؤ الرفع أو تزايد قائمة الفيديو"
+  ],
+  "پایداری ارتباط و افزایش ظرفیت ارسال": [
+    "Stable connection and improved upload capacity",
+    "استقرار الاتصال وتحسن قدرة الرفع"
+  ],
+  "کیفیت تصویر به ": [
+    "Video quality changed to ",
+    "تغيرت جودة الفيديو إلى "
+  ],
+  " تغییر کرد؛ ": [
+    " ; reason: ",
+    " ؛ السبب: "
+  ],
+  "در حال ارسال": [
+    "Uploading",
+    "جارٍ الإرسال"
+  ],
+  "؛ فایل ": [
+    "; file ",
+    "؛ الملف "
+  ],
+  "سرور دریافت را تأیید کرد: ": [
+    "Server acknowledged: ",
+    "أكد الخادم الاستلام: "
+  ],
+  "سرور دریافت قطعه را تأیید نکرد.": [
+    "Server did not acknowledge the segment.",
+    "لم يؤكد الخادم استلام المقطع."
+  ],
+  "زمان ارسال قطعه تمام شد.": [
+    "Segment upload timed out.",
+    "انتهت مهلة إرسال المقطع."
+  ],
+  "ارتباط با سرور: ": [
+    "Server connection: ",
+    "اتصال الخادم: "
+  ],
+  "خطای ارسال‌نشده‌ای نیست": [
+    "No pending error reports",
+    "لا توجد تقارير أخطاء معلقة"
+  ],
+  "کلید اتصال لازم است": [
+    "Connection key required",
+    "مفتاح الاتصال مطلوب"
+  ],
+  "در انتظار سبک شدن صف صدا": [
+    "Waiting for the audio queue to clear",
+    "بانتظار انخفاض قائمة الصوت"
+  ],
+  "تأیید خطاها از سرور معتبر نیست.": [
+    "Invalid error-report acknowledgment.",
+    "تأكيد استلام تقارير الأخطاء غير صالح."
+  ],
+  "ارسال خطاها به سرور موفق بود": [
+    "Error reports uploaded successfully",
+    "تم إرسال تقارير الأخطاء بنجاح"
+  ],
+  "ارسال خطاها ناموفق؛ برای تلاش مجدد ذخیره شده‌اند": [
+    "Error-report upload failed; saved for retry",
+    "فشل إرسال تقارير الأخطاء؛ حُفظت لإعادة المحاولة"
+  ],
+  "ارسال گزارش خطا: ": [
+    "Error-report upload: ",
+    "إرسال تقارير الأخطاء: "
+  ],
+  "شروع": [
+    "Start",
+    "بدء"
+  ],
+  "توقف": [
+    "Stop",
+    "إيقاف"
+  ],
+  "تمام‌صفحه": [
+    "Full screen",
+    "ملء الشاشة"
+  ],
+  "وضعیت زنده": [
+    "Live status",
+    "الحالة المباشرة"
+  ],
+  "تنظیمات": [
+    "Settings",
+    "الإعدادات"
+  ],
+  "گزارش‌ها": [
+    "Logs",
+    "السجلات"
+  ],
+  "همهٔ رویدادها": [
+    "All events",
+    "جميع الأحداث"
+  ],
+  "خطاها": [
+    "Errors",
+    "الأخطاء"
+  ],
+  "هشدارها": [
+    "Warnings",
+    "التحذيرات"
+  ],
+  "خروجی فایل": [
+    "Export logs",
+    "تصدير السجل"
+  ],
+  "پوشهٔ لاگ": [
+    "Log folder",
+    "مجلد السجلات"
+  ],
+  "زمان": [
+    "Time",
+    "الوقت"
+  ],
+  "نوع": [
+    "Level",
+    "المستوى"
+  ],
+  "بخش": [
+    "Source",
+    "المصدر"
+  ],
+  "رویداد": [
+    "Event",
+    "الحدث"
+  ],
+  "در انتظار شروع": [
+    "Waiting to start",
+    "بانتظار البدء"
+  ],
+  "وضعیت پخش": [
+    "Broadcast status",
+    "حالة البث"
+  ],
+  "صدا  /  رادیو": [
+    "Audio / Radio",
+    "الصوت / الراديو"
+  ],
+  "تصویر  /  OBS": [
+    "Video / OBS",
+    "الفيديو / OBS"
+  ],
+  "آخرین تصویر تأییدشده": [
+    "Last acknowledged image",
+    "آخر صورة مؤكدة الاستلام"
+  ],
+  "ارسال و بافر": [
+    "Upload and buffer",
+    "الإرسال والتخزين المؤقت"
+  ],
+  "شروع پخش هنگام اجرای خودکار ویندوز": [
+    "Start broadcasting when Windows starts the app",
+    "بدء البث عند تشغيل البرنامج تلقائيًا مع Windows"
+  ],
+  "رادیو / صدای مستقل": [
+    "Radio / Separate audio",
+    "الراديو / صوت مستقل"
+  ],
+  "پخش ویدئویی": [
+    "Video broadcast",
+    "بث الفيديو"
+  ],
+  "ذخیره": [
+    "Save",
+    "حفظ"
+  ],
+  "بررسی آپدیت": [
+    "Check updates",
+    "فحص التحديثات"
+  ],
+  "آدرس HTTPS سرور": [
+    "HTTPS server URL",
+    "عنوان خادم HTTPS"
+  ],
+  "کلید ارسال": [
+    "Upload key",
+    "مفتاح الإرسال"
+  ],
+  "ورودی صدا": [
+    "Audio input",
+    "إدخال الصوت"
+  ],
+  "انکودر تصویر": [
+    "Video encoder",
+    "مُرمّز الفيديو"
+  ],
+  "طول قطعه (ثانیه)": [
+    "Segment duration (seconds)",
+    "مدة المقطع (ثانية)"
+  ],
+  "تنظیم سینک صدا (ms)": [
+    "Audio sync offset (ms)",
+    "إزاحة مزامنة الصوت (ms)"
+  ],
+  "خروجی‌ها": [
+    "Outputs",
+    "المخرجات"
+  ],
+  "اجرای خودکار": [
+    "Automatic start",
+    "التشغيل التلقائي"
+  ],
+  "فارسی": [
+    "فارسی",
+    "فارسی"
+  ],
+  "العربية": [
+    "العربية",
+    "العربية"
+  ],
+  "زبان برنامه": [
+    "Application language",
+    "لغة البرنامج"
+  ],
+  "خودکار تا 720p": [
+    "Automatic up to 720p",
+    "تلقائي حتى 720p"
+  ],
+  "کیفیت تصویر": [
+    "Video quality",
+    "جودة الفيديو"
+  ],
+  "راهنمای کیفیت": [
+    "Quality guide",
+    "دليل الجودة"
+  ],
+  "بدون تغییر: حفظ ویدئوی فشردهٔ OBS. فاصلهٔ فریم کلیدی OBS را ۱ ثانیه بگذارید. سایر کیفیت‌ها ثابت‌اند؛ Auto کیفیت را تطبیق می‌دهد.": [
+    "Unchanged preserves compressed OBS video. Set OBS keyframe interval to 1 second. Other qualities are fixed; Auto adapts quality.",
+    "يحافظ «بدون تغيير» على فيديو OBS المضغوط. اضبط فاصل الإطار الرئيسي في OBS على ثانية واحدة. الجودات الأخرى ثابتة؛ Auto يكيّف الجودة."
+  ],
+  "نمایش اعلان‌های ویندوز": [
+    "Show Windows notifications",
+    "عرض إشعارات Windows"
+  ],
+  "اعلان‌ها": [
+    "Notifications",
+    "الإشعارات"
+  ],
+  "کنترل خودکار استریم OBS": [
+    "Control OBS streaming automatically",
+    "التحكم التلقائي في بث OBS"
+  ],
+  "میزبان WebSocket": [
+    "WebSocket host",
+    "مضيف WebSocket"
+  ],
+  "پورت WebSocket": [
+    "WebSocket port",
+    "منفذ WebSocket"
+  ],
+  "رمز WebSocket": [
+    "WebSocket password",
+    "كلمة مرور WebSocket"
+  ],
+  "آزمایش OBS": [
+    "OBS connection test",
+    "اختبار اتصال OBS"
+  ],
+  "تست WebSocket": [
+    "Test WebSocket",
+    "اختبار WebSocket"
+  ],
+  "مدیریت گیرندهٔ محلی": [
+    "Manage local receiver",
+    "إدارة المستقبل المحلي"
+  ],
+  "گیرندهٔ تصویر": [
+    "Video receiver",
+    "مستقبل الفيديو"
+  ],
+  "پورت RTMP محلی": [
+    "Local RTMP port",
+    "منفذ RTMP المحلي"
+  ],
+  "مسیر RTMP محلی": [
+    "Local RTMP path",
+    "مسار RTMP المحلي"
+  ],
+  "ورودی با گیرندهٔ خارجی": [
+    "External receiver input URL",
+    "عنوان إدخال المستقبل الخارجي"
+  ],
+  "راهنمای ورودی": [
+    "Input guide",
+    "دليل الإدخال"
+  ],
+  "گیرندهٔ محلی: rtmp://127.0.0.1:PORT/PATH با کلید خالی در OBS. برای گیرندهٔ خارجی مدیریت محلی را خاموش کنید.": [
+    "Local receiver: rtmp://127.0.0.1:PORT/PATH with an empty OBS stream key. Disable local management for an external receiver.",
+    "المستقبل المحلي: rtmp://127.0.0.1:PORT/PATH مع مفتاح بث فارغ في OBS. عطّل الإدارة المحلية لاستخدام مستقبل خارجي."
+  ],
+  "گیت‌هاب و سرور": [
+    "GitHub and server",
+    "GitHub والخادم"
+  ],
+  "سرور": [
+    "Server",
+    "الخادم"
+  ],
+  "منبع آپدیت": [
+    "Update source",
+    "مصدر التحديث"
+  ],
+  "مخزن GitHub": [
+    "GitHub repository",
+    "مستودع GitHub"
+  ],
+  "توکن GitHub اختیاری": [
+    "Optional GitHub token",
+    "رمز GitHub اختياري"
+  ],
+  "آدرس پوشهٔ آپدیت": [
+    "Update directory URL",
+    "عنوان مجلد التحديث"
+  ],
+  "راهنمای آپدیت": [
+    "Update guide",
+    "دليل التحديث"
+  ],
+  "آدرس خالی: releases/ روی سرور انتخابی. مخزن خصوصی به توکن خواندن Contents نیاز دارد؛ کلید خصوصی امضا در برنامه نیست.": [
+    "Empty URL uses releases/ on your server. Private repositories require a Contents read token. The signing private key is never bundled.",
+    "العنوان الفارغ يستخدم releases/ على خادمك. يحتاج المستودع الخاص إلى رمز قراءة Contents. لا يُرفق مفتاح التوقيع الخاص بالبرنامج."
+  ],
+  "مرکز کنترل": [
+    "Control center",
+    "مركز التحكم"
+  ],
+  "گزارش": [
+    "Report",
+    "التقرير"
+  ],
+  "نسخه ": [
+    "Version ",
+    "الإصدار "
+  ],
+  "تست اتصال و ورودی": [
+    "Test connection and inputs",
+    "اختبار الاتصال والإدخال"
+  ],
+  "بازگشت نسخه": [
+    "Roll back version",
+    "استعادة الإصدار"
+  ],
+  "عیب‌یابی": [
+    "Diagnostics",
+    "التشخيص"
+  ],
+  "نمایش برنامه": [
+    "Show application",
+    "عرض البرنامج"
+  ],
+  "اتصال WebSocket موفق بود.": [
+    "WebSocket connection successful.",
+    "تم الاتصال بـ WebSocket بنجاح."
+  ],
+  "انتخاب خودکار GPU / CPU": [
+    "Automatic GPU / CPU selection",
+    "اختيار GPU / CPU تلقائيًا"
+  ],
+  "کارت گرافیک NVIDIA": [
+    "NVIDIA graphics card",
+    "بطاقة NVIDIA"
+  ],
+  "گرافیک Intel Quick Sync": [
+    "Intel Quick Sync graphics",
+    "رسوم Intel Quick Sync"
+  ],
+  "کارت گرافیک AMD": [
+    "AMD graphics card",
+    "بطاقة AMD"
+  ],
+  "پردازندهٔ اصلی CPU": [
+    "CPU software encoder",
+    "مُرمّز المعالج CPU"
+  ],
+  "ضبط ": [
+    "Capture ",
+    "التسجيل "
+  ],
+  "  ·  ارسال ": [
+    "  · Upload ",
+    "  · الإرسال "
+  ],
+  "\nصف ": [
+    "\nQueue ",
+    "\nقائمة الانتظار "
+  ],
+  " قطعه  ·  قدیمی‌ترین ": [
+    " segments · oldest ",
+    " مقاطع · الأقدم "
+  ],
+  " ثانیه": [
+    " seconds",
+    " ثانية"
+  ],
+  "\nآخرین تأیید ": [
+    "\nLast acknowledgment ",
+    "\nآخر تأكيد استلام "
+  ],
+  "  ·  منقضی ": [
+    "  · Expired ",
+    "  · منتهية الصلاحية "
+  ],
+  "فرمان تحت وب: ": [
+    "Web command: ",
+    "أمر الويب: "
+  ],
+  "ارسال در ویندوز شروع شد.": [
+    "Windows upload started.",
+    "بدأ الإرسال في Windows."
+  ],
+  "ارسال در ویندوز متوقف شد.": [
+    "Windows upload stopped.",
+    "توقف الإرسال في Windows."
+  ],
+  "فرمان در برنامه اجرا نشد.": [
+    "Command was not applied.",
+    "لم يتم تنفيذ الأمر."
+  ],
+  "کنترل تحت وب: ": [
+    "Web control: ",
+    "التحكم عبر الويب: "
+  ],
+  "در حال بررسی انکودرها و ورودی‌های صدا…": [
+    "Checking encoders and audio inputs…",
+    "جارٍ فحص المُرمّزات ومداخل الصوت…"
+  ],
+  "ورودی‌های صدا: ": [
+    "Audio inputs: ",
+    "مداخل الصوت: "
+  ],
+  "انکودرهای سخت‌افزاری تأییدشده: ": [
+    "Verified hardware encoders: ",
+    "المُرمّزات العتادية المتحقق منها: "
+  ],
+  "بافر سرور دریافت شد.": [
+    "Server buffer received.",
+    "تم استلام التخزين المؤقت للخادم."
+  ],
+  "تنظیم بافر هنوز از سرور تأیید نشده است. آخرین مقدار معتبر فعال است.": [
+    "Server buffer not confirmed yet. Using the last valid value.",
+    "لم يتم تأكيد تخزين الخادم المؤقت بعد. تُستخدم آخر قيمة صالحة."
+  ],
+  "دریافت تنظیمات سرور: ": [
+    "Fetching server settings: ",
+    "جلب إعدادات الخادم: "
+  ],
+  "برای تغییر تنظیمات ابتدا پخش را متوقف کنید.": [
+    "Stop broadcasting before changing settings.",
+    "أوقف البث قبل تغيير الإعدادات."
+  ],
+  "تنظیمات ذخیره شد.": [
+    "Settings saved.",
+    "تم حفظ الإعدادات."
+  ],
+  "تنظیمات ذخیره شد؛ صدا=": [
+    "Settings saved; audio=",
+    "تم حفظ الإعدادات؛ الصوت="
+  ],
+  "؛ تصویر=": [
+    "; video=",
+    "؛ الفيديو="
+  ],
+  "؛ طول قطعه=": [
+    "; segment duration=",
+    "؛ مدة المقطع="
+  ],
+  "ارتباط با سرور برقرار نیست.": [
+    "Server disconnected.",
+    "انقطع الاتصال بالخادم."
+  ],
+  "استریم OBS آماده نیست؛ اتصال و وضعیت OBS را بررسی کنید.": [
+    "OBS stream is not ready; check OBS connection and status.",
+    "بث OBS غير جاهز؛ تحقق من الاتصال وحالة OBS."
+  ],
+  "صف صدا در حال افزایش است.": [
+    "Audio queue is growing.",
+    "قائمة انتظار الصوت تتزايد."
+  ],
+  "صف تصویر در حال افزایش است.": [
+    "Video queue is growing.",
+    "قائمة انتظار الفيديو تتزايد."
+  ],
+  "ارسال تصویر برای تخلیهٔ صف صدا مکث شده است.": [
+    "Video upload paused to clear the audio queue.",
+    "أوقف إرسال الفيديو مؤقتًا لتفريغ قائمة الصوت."
+  ],
+  "پخش فعال": [
+    "Broadcast active",
+    "البث نشط"
+  ],
+  "پخش در مکث": [
+    "Broadcast paused",
+    "البث متوقف مؤقتًا"
+  ],
+  "پخش متوقف": [
+    "Broadcast stopped",
+    "البث متوقف"
+  ],
+  "سرویس آماده است": [
+    "Service ready",
+    "الخدمة جاهزة"
+  ],
+  "اختلال در ZRMM Studio": [
+    "ZRMM Studio needs attention",
+    "تنبيه من ZRMM Studio"
+  ],
+  "ورودی ": [
+    "Input ",
+    "الإدخال "
+  ],
+  " · سطح ": [
+    " · Level ",
+    " · المستوى "
+  ],
+  "ارتباط با سرور برقرار است": [
+    "Server connected",
+    "متصل بالخادم"
+  ],
+  "ارتباط با سرور برقرار نیست": [
+    "Server disconnected",
+    "غير متصل بالخادم"
+  ],
+  " · بافر ": [
+    " · Buffer ",
+    " · التخزين المؤقت "
+  ],
+  " ثانیه\nسرعت ارسال اخیر صدا ": [
+    " seconds\nRecent audio upload ",
+    " ثانية\nسرعة رفع الصوت الأخيرة "
+  ],
+  " · تصویر ": [
+    " · Video ",
+    " · الفيديو "
+  ],
+  " · زمان تأیید ": [
+    " · Acknowledgment time ",
+    " · زمن تأكيد الاستلام "
+  ],
+  " میلی‌ثانیه": [
+    " ms",
+    " مللي ثانية"
+  ],
+  "کنترل OBS غیرفعال است": [
+    "OBS control disabled",
+    "التحكم بـ OBS معطل"
+  ],
+  "OBS: اتصال برقرار نیست": [
+    "OBS: disconnected",
+    "OBS: غير متصل"
+  ],
+  "OBS: در حال اتصال مجدد": [
+    "OBS: reconnecting",
+    "OBS: يعيد الاتصال"
+  ],
+  "OBS: استریم فعال": [
+    "OBS: streaming",
+    "OBS: البث نشط"
+  ],
+  "OBS: استریم متوقف": [
+    "OBS: stopped",
+    "OBS: البث متوقف"
+  ],
+  "۲۰۰۰ رویداد اخیر · ۵۰۰ خطای جداگانه · خطاهای منتظر ارسال ": [
+    "Last 2000 events · 500 separate errors · Pending reports ",
+    "آخر 2000 حدث · 500 خطأ منفصل · تقارير معلقة "
+  ],
+  " · خطای ذخیرهٔ لاگ ": [
+    " · Log storage error ",
+    " · خطأ حفظ السجل "
+  ],
+  "خطا": [
+    "Error",
+    "خطأ"
+  ],
+  "هشدار": [
+    "Warning",
+    "تحذير"
+  ],
+  "در حال بررسی سرور، ورودی و فضای دیسک…": [
+    "Checking server, input and disk space…",
+    "جارٍ فحص الخادم والإدخال ومساحة القرص…"
+  ],
+  "تست ورودی را قبل از شروع پخش اجرا کنید.": [
+    "Test inputs before starting the broadcast.",
+    "اختبر المداخل قبل بدء البث."
+  ],
+  "تست ورودی صدا: ": [
+    "Audio input test: ",
+    "اختبار إدخال الصوت: "
+  ],
+  "موفق": [
+    "Successful",
+    "ناجح"
+  ],
+  "صدا آماده": [
+    "Audio ready",
+    "الصوت جاهز"
+  ],
+  "صدا در دسترس نیست": [
+    "Audio unavailable",
+    "الصوت غير متاح"
+  ],
+  "تست ورودی تصویر: ": [
+    "Video input test: ",
+    "اختبار إدخال الفيديو: "
+  ],
+  " · تصویر OBS آماده": [
+    " · OBS video ready",
+    " · فيديو OBS جاهز"
+  ],
+  " · تصویر OBS در دسترس نیست": [
+    " · OBS video unavailable",
+    " · فيديو OBS غير متاح"
+  ],
+  "سرور متصل · ": [
+    "Server connected · ",
+    "متصل بالخادم · "
+  ],
+  " · فضای آزاد ": [
+    " · Free disk space ",
+    " · مساحة القرص المتاحة "
+  ],
+  " · تست آپلود ": [
+    " · Upload test ",
+    " · اختبار الرفع "
+  ],
+  "تست: ": [
+    "Test: ",
+    "الاختبار: "
+  ],
+  "بعد از پایان پخش نسخه را عوض کنید.": [
+    "Change versions after broadcasting stops.",
+    "غيّر الإصدار بعد إيقاف البث."
+  ],
+  "آخرین نسخه نصب است.": [
+    "The latest version is installed.",
+    "أحدث إصدار مثبت."
+  ],
+  "نصب آپدیت بعد از پایان پخش امکان‌پذیر است.": [
+    "Stop broadcasting before installing an update.",
+    "أوقف البث قبل تثبيت التحديث."
+  ],
+  "در حال دریافت و بررسی امضای آپدیت…": [
+    "Downloading and verifying the update signature…",
+    "جارٍ تنزيل التحديث والتحقق من توقيعه…"
+  ],
+  "آپدیت دریافت شد. بعد از پایان پخش آن را نصب کنید.": [
+    "Update downloaded. Install it after broadcasting stops.",
+    "تم تنزيل التحديث. ثبّته بعد إيقاف البث."
+  ],
+  "آپدیت: ": [
+    "Update: ",
+    "التحديث: "
+  ],
+  " مگابیت‌برثانیه": [
+    " Mbps",
+    " ميغابت/ثانية"
+  ],
+  "در انتظار ارسال": [
+    "Waiting for upload",
+    "بانتظار الإرسال"
+  ],
+  "صدا": [
+    "Audio",
+    "الصوت"
+  ],
+  "تصویر": [
+    "Video",
+    "الفيديو"
+  ],
+  "دریافت یا فشرده‌سازی ": [
+    "Capture or compression of ",
+    "تسجيل أو ضغط "
+  ],
+  " متوقف شده است؛ جزئیات در گزارش‌هاست.": [
+    " stopped; see logs for details.",
+    " متوقف؛ راجع السجلات للتفاصيل."
+  ],
+  "کلید اتصال پذیرفته نشد؛ تنظیمات را بررسی کنید.": [
+    "Connection key rejected; check Settings.",
+    "رُفض مفتاح الاتصال؛ تحقق من الإعدادات."
+  ],
+  "ارسال ": [
+    "Upload of ",
+    "إرسال "
+  ],
+  " به سرور دچار خطا شده است.": [
+    " to the server failed.",
+    " إلى الخادم فشل."
+  ],
+  "مقصد دانلود آپدیت معتبر نیست.": [
+    "Invalid update download destination.",
+    "وجهة تنزيل التحديث غير صالحة."
+  ],
+  "فهرست نسخه معتبر نیست.": [
+    "Invalid release manifest.",
+    "بيان الإصدار غير صالح."
+  ],
+  "امضای نسخهٔ جدید معتبر نیست.": [
+    "Invalid update signature.",
+    "توقيع التحديث غير صالح."
+  ],
+  "فایل آپدیت در انتشار گیت‌هاب پیدا نشد.": [
+    "Update asset missing from the GitHub release.",
+    "ملف التحديث غير موجود في إصدار GitHub."
+  ],
+  "حجم فایل آپدیت نامعتبر است.": [
+    "Invalid update file size.",
+    "حجم ملف التحديث غير صالح."
+  ],
+  "هش نصب‌کننده معتبر نیست.": [
+    "Installer hash verification failed.",
+    "فشل التحقق من بصمة المثبت."
+  ],
+  "اجرای برنامه هنگام ورود به ویندوز": [
+    "Launch application at Windows sign-in",
+    "تشغيل البرنامج عند تسجيل الدخول إلى Windows"
+  ],
+  "شروع با ویندوز": [
+    "Windows startup",
+    "بدء التشغيل مع Windows"
+  ],
+  "ارسال تصویر از سر گرفته شد.": [
+    "Video upload resumed.",
+    "استؤنف إرسال الفيديو."
+  ],
+  "بستهٔ نصب معتبر نیست.": [
+    "Invalid installer package.",
+    "حزمة التثبيت غير صالحة."
+  ]
+}

@@ -24,3 +24,6 @@ releases/
 *.mp4
 *private*.xml
 release-key*.xml
+
+# Release binaries are transported only on a dedicated release branch.
+release-upload/

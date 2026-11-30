@@ -7,6 +7,14 @@ using System.Windows.Forms;
 
 internal static class TestStartup
 {
+    private static void CreateChildren(Control root)
+    {
+        typeof(Control).GetMethod("CreateControl", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] {typeof(bool)}, null)
+            .Invoke(root, new object[] {true});
+        foreach (Control child in root.Controls) CreateChildren(child);
+        root.PerformLayout();
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -35,16 +43,24 @@ internal static class TestStartup
                 }
                 Console.WriteLine("PASS: cloned embedded icon renders at all seven sizes: " + assembly.GetName().Name);
             }
-            using (var window = (Form)Activator.CreateInstance(setup.GetType("SetupWindow"), true))
+            foreach (string language in new[] {"fa", "en", "ar"})
             {
-                window.CreateControl();
-                using (var image = new Bitmap(window.Width, window.Height))
+                setup.GetType("Zrmm.I18n").GetProperty("Current").SetValue(null, language, null);
+                var settingsType = app.GetType("Zrmm.Settings");
+                var preferences = Activator.CreateInstance(settingsType);
+                settingsType.GetField("Language").SetValue(preferences, language);
+                settingsType.GetMethod("Save").Invoke(preferences, null);
+                using (var window = (Form)Activator.CreateInstance(setup.GetType("SetupWindow"), true))
                 {
-                    window.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
-                    if (images != null) image.Save(Path.Combine(images, "setup.png"));
+                    CreateChildren(window);
+                    if (window.RightToLeftLayout != (language != "en")) throw new Exception("Wrong installer direction: " + language);
+                    using (var image = new Bitmap(window.Width, window.Height))
+                    {
+                        window.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
+                        if (images != null) image.Save(Path.Combine(images, "setup-" + language + ".png"));
+                    }
+                    Console.WriteLine("PASS: localized installer window and direction: " + language);
                 }
-                Console.WriteLine("PASS: installer window constructs and renders before network access");
-            }
             using (var activate = new EventWaitHandle(false, EventResetMode.AutoReset))
             using (var window = (Form)Activator.CreateInstance(app.GetType("Zrmm.StudioForm"),
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
@@ -52,18 +68,27 @@ internal static class TestStartup
             {
                 try
                 {
-                    window.CreateControl();
+                    CreateChildren(window);
+                    if (window.RightToLeftLayout != (language != "en")) throw new Exception("Wrong application direction: " + language);
                     using (var image = new Bitmap(window.Width, window.Height))
                     {
                         window.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
-                        if (images != null) image.Save(Path.Combine(images, "studio.png"));
+                        if (images != null) image.Save(Path.Combine(images, "studio-" + language + ".png"));
                     }
-                    Console.WriteLine("PASS: application window and tray icons construct and render");
+                    var tabs = (TabControl)window.GetType().GetField("tabs", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window);
+                    tabs.SelectedIndex = 1; CreateChildren(window);
+                    using (var image = new Bitmap(window.Width, window.Height))
+                    {
+                        window.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
+                        if (images != null) image.Save(Path.Combine(images, "settings-" + language + ".png"));
+                    }
+                    Console.WriteLine("PASS: localized app, settings and tray icons: " + language);
                 }
                 finally
                 {
                     window.GetType().GetMethod("Exit", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, null);
                 }
+            }
             }
             return 0;
         }

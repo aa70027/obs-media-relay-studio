@@ -43,10 +43,10 @@ OBS از طریق RTMP به **MediaMTX روی همان رایانه** متصل �
 
 ### شروع کار
 
-1. بخش [Build and deployment](#build-and-deployment) را بخوانید؛ این مخزن سورس است و نصب‌کنندهٔ آماده در آن نیست.
+1. راهنمای [نسخهٔ ۱.۲.۰](docs/WINDOWS-1.2.0.md) را بخوانید و نصب‌کنندهٔ امضاشده را از [Releases](https://github.com/aa70027/obs-media-relay-studio/releases/latest) دریافت کنید؛ ساخت از سورس نیز در [Build and deployment](#build-and-deployment) توضیح داده شده است.
 2. پس از آماده‌سازی سایت، آدرس سرویس و کلید فرستنده را در برنامهٔ ویندوز وارد کنید.
 3. در OBS مسیر `Settings → Stream → Custom`، مقدار Server را `rtmp://127.0.0.1:1935/program` قرار دهید و Stream Key را خالی بگذارید.
-4. برنامه را باز کنید، در OBS روی Start Streaming بزنید، سپس تست اتصال و ورودی و شروع پخش را در برنامه اجرا کنید.
+4. WebSocket نسخهٔ ۵ را در OBS فعال و اطلاعات اتصال را در برنامه وارد کنید؛ سپس شروع پخش را بزنید تا استریم OBS نیز روشن شود.
 5. صف، بافر و خروجی واقعی مرورگر/VLC را بررسی کنید. برای ورودی صوتی مستقل، هم‌زمانی را با رویدادی مانند دست‌زدن تنظیم کنید.
 
 جزئیات سایت و راهنمای قبلی در [راهنمای اصلی فارسی](docs/ORIGINAL-ZRMM-README.fa.md) حفظ شده است.
@@ -88,7 +88,7 @@ The server installer **extends an existing ZRMM PHP website and its login/admin 
 
 ### Getting started
 
-1. Read [Build and deployment](#build-and-deployment); compiled installers are not included in this source repository.
+1. Read the [1.2.0 setup guide](docs/WINDOWS-1.2.0.md) and download the signed installer from [Releases](https://github.com/aa70027/obs-media-relay-studio/releases/latest), or follow [Build and deployment](#build-and-deployment) to build from source.
 2. Prepare the host site, then configure the Windows sender's server URL and sender key.
 3. In OBS, use `Settings → Stream → Custom`, set Server to `rtmp://127.0.0.1:1935/program` and leave Stream Key empty.
 4. Open the sender, start streaming in OBS, run the connection/input test, then start transmission in the sender.
@@ -206,4 +206,13 @@ Push tests need `server/push-requirements.txt`. Media tests use temporary local 
 
 ### Included and excluded files
 
-This is a source repository with configuration, documentation and existing tests. `.build/`, `dist/`, credentials, private keys, runtime databases, queues, recordings and logs are excluded. Compiled installers and third-party media executables are not included. Original runtime names and paths remain `ZRMM`; the original local project and deployed services are unchanged.
+The main branch contains source, configuration, documentation and tests. `.build/`, `dist/`, credentials, private keys, runtime databases, queues, recordings and logs are excluded. Signed installers are published as release assets; artifact transport parts are isolated on release branches. Original runtime names and paths remain `ZRMM`. See the version guide for deployed changes and validation.
+
+
+## Windows 1.2.0 update · به‌روزرسانی ویندوز · تحديث Windows
+
+The Windows app and installer now support فارسی / English / العربية, signed updates from GitHub Releases and a configurable server, optional Windows notifications, configurable OBS WebSocket control, web start/stop integration, fixed 1080p and unchanged video forwarding. Server HLS also includes 1080p. See [the complete three-language setup and release guide](docs/WINDOWS-1.2.0.md).
+
+نسخهٔ ۱.۲.۰ شامل هر ده مورد آپدیت درخواستی است. راهنمای اتصال OBS، انتخاب زبان، آپدیت مخزن خصوصی و تفاوت کیفیت ثابت، Auto و «بدون تغییر» در [راهنمای نسخه](docs/WINDOWS-1.2.0.md) آمده است. نصب‌کننده و latest.json امضاشده در بخش Releases منتشر می‌شوند.
+
+يدعم الإصدار 1.2.0 اللغات الثلاث وتحديثات GitHub والخادم والتحكم بـ OBS عبر WebSocket وأوامر الويب وخياري 1080p و«بدون تغيير». راجع [دليل الإصدار](docs/WINDOWS-1.2.0.md).

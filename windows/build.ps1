@@ -18,6 +18,8 @@ if (-not $ZigPath) { $ZigPath = Join-Path $build 'native-tools\ziglang\zig.exe' 
 if (-not (Test-Path -LiteralPath $ZigPath)) { throw 'Zig compiler required for the native setup launcher. Pass -ZigPath.' }
 if (-not $PythonPath) { $PythonPath = Join-Path $build 'python\python.exe' }
 if (-not (Test-Path -LiteralPath $PythonPath)) { throw 'Python required for native PE/integrity regression tests. Pass -PythonPath.' }
+& $PythonPath (Join-Path $PSScriptRoot 'check_translations.py')
+if ($LASTEXITCODE -ne 0) { throw 'Translation coverage failed' }
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $rsa = [System.Security.Cryptography.RSACryptoServiceProvider]::new(3072)
 $rsa.PersistKeyInCsp = $false
@@ -38,12 +40,15 @@ $versionFile = Join-Path $build 'BuildVersion.cs'
 $app = Join-Path $stage 'ZRMM-Studio.exe'
 $icon = Join-Path $PSScriptRoot 'assets/studio.ico'
 $windowsManifest = Join-Path $PSScriptRoot 'app.manifest'
+$translations = Join-Path $PSScriptRoot 'Translations.json'
 & $csc /nologo /codepage:65001 /target:winexe /platform:x64 "/out:$app" "/resource:$pub,UpdatePublicKey.xml" "/win32icon:$icon" "/resource:$icon,StudioIcon.ico" `
     "/win32manifest:$windowsManifest" `
+    "/resource:$translations,Translations.json" `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll `
     /r:System.Security.dll (Join-Path $PSScriptRoot 'StudioForm.cs') (Join-Path $PSScriptRoot 'StudioEngine.cs') `
     (Join-Path $PSScriptRoot 'Updates.cs') (Join-Path $PSScriptRoot 'StudioLogs.cs') (Join-Path $PSScriptRoot 'RemoteCommand.cs') `
-    (Join-Path $PSScriptRoot 'StartupDiagnostics.cs') $versionFile
+    (Join-Path $PSScriptRoot 'StartupDiagnostics.cs') (Join-Path $PSScriptRoot 'I18n.cs') `
+    (Join-Path $PSScriptRoot 'Settings.cs') (Join-Path $PSScriptRoot 'ObsControl.cs') $versionFile
 if ($LASTEXITCODE -ne 0) { throw 'Windows application build failed' }
 $runtimeConfig = '<?xml version="1.0"?><configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8"/></startup></configuration>'
 [IO.File]::WriteAllText($app + '.config', $runtimeConfig)
@@ -64,8 +69,10 @@ $installer = Join-Path $dist $filename
 $managedInstaller = Join-Path $build 'ZRMM-Studio-Setup-Managed.exe'
 & $csc /nologo /codepage:65001 /target:winexe /platform:x64 "/out:$managedInstaller" "/resource:$zip,payload.zip" "/win32icon:$icon" "/resource:$icon,StudioIcon.ico" `
     "/win32manifest:$windowsManifest" `
+    "/resource:$pub,UpdatePublicKey.xml" "/resource:$translations,Translations.json" `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
-    /r:Microsoft.CSharp.dll (Join-Path $PSScriptRoot 'Setup.cs') (Join-Path $PSScriptRoot 'StartupDiagnostics.cs') $versionFile
+    /r:Microsoft.CSharp.dll /r:System.Security.dll (Join-Path $PSScriptRoot 'Setup.cs') (Join-Path $PSScriptRoot 'StartupDiagnostics.cs') `
+    (Join-Path $PSScriptRoot 'I18n.cs') (Join-Path $PSScriptRoot 'Settings.cs') (Join-Path $PSScriptRoot 'Updates.cs') $versionFile
 if ($LASTEXITCODE -ne 0) { throw 'Installer build failed' }
 $startupTest = Join-Path $build 'test-startup.exe'
 & $csc /nologo /target:exe /platform:x64 "/out:$startupTest" /r:System.Windows.Forms.dll /r:System.Drawing.dll `

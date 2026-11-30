@@ -16,53 +16,11 @@ using System.Web.Script.Serialization;
 
 namespace Zrmm
 {
-    public sealed class Settings
-    {
-        public string Server = "https://www.zrmm.ir/live/studio/";
-        public string AudioSource = "OBS";
-        public string Encoder = "Auto";
-        public string Token = "";
-        public int Seconds = 5;
-        public int AudioDelay = 0;
-        public int Buffer = 120;
-        public bool AutoStart;
-        public bool Video = true;
-        public bool Radio = true;
-        public static readonly string Folder = Environment.GetEnvironmentVariable("ZRMM_STUDIO_DATA") ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZRMM Studio");
-
-        public static Settings Load()
-        {
-            Directory.CreateDirectory(Folder);
-            try
-            {
-                var settings = new JavaScriptSerializer().Deserialize<Settings>(
-                    File.ReadAllText(Path.Combine(Folder, "settings.json")));
-                if (!String.IsNullOrEmpty(settings.Token))
-                    settings.Token = Encoding.UTF8.GetString(ProtectedData.Unprotect(
-                        Convert.FromBase64String(settings.Token), null, DataProtectionScope.CurrentUser));
-                return settings;
-            }
-            catch (Exception) { return new Settings(); }
-        }
-
-        public void Save()
-        {
-            var copy = (Settings)MemberwiseClone();
-            copy.Token = String.IsNullOrEmpty(Token) ? "" : Convert.ToBase64String(
-                ProtectedData.Protect(Encoding.UTF8.GetBytes(Token), null, DataProtectionScope.CurrentUser));
-            var file = Path.Combine(Folder, "settings.json");
-            File.WriteAllText(file + ".new", new JavaScriptSerializer().Serialize(copy));
-            if (File.Exists(file)) File.Replace(file + ".new", file, null);
-            else File.Move(file + ".new", file);
-        }
-    }
-
     internal sealed class Track
     {
         public readonly string Name, Queue;
-        public volatile string Recording = "متوقف";
-        public volatile string Sending = "متوقف";
+        public volatile string Recording = I18n.T("متوقف");
+        public volatile string Sending = I18n.T("متوقف");
         public volatile string State = "stopped";
         public volatile string CaptureError, UploadError;
         public string Error { get { return CaptureError ?? UploadError; } }
@@ -85,8 +43,8 @@ namespace Zrmm
         private static readonly string MediaMtx = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "mediamtx.exe");
         public static readonly string Obs = "rtmp://127.0.0.1:1935/program";
         public static readonly int[] SegmentOptions = {2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30};
-        public static readonly string[] QualityNames = {"360p", "480p", "720p"};
-        private static readonly int[] VideoRates = {550, 1200, 2800};
+        public static readonly string[] QualityNames = {"360p", "480p", "720p", "1080p"};
+        private static readonly int[] VideoRates = {550, 1200, 2800, 5000};
         public readonly Track Audio = new Track("audio"), Video = new Track("video");
         public readonly string PreviewFile = Path.Combine(Settings.Folder, "preview.jpg");
         private readonly HttpClient http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
@@ -96,7 +54,7 @@ namespace Zrmm
         private readonly HttpClient reportHttp = new HttpClient(new HttpClientHandler {AllowAutoRedirect = false})
             {Timeout = TimeSpan.FromSeconds(5)};
         public readonly StudioLogs Logs;
-        public volatile string ReportState = "در انتظار";
+        public volatile string ReportState = I18n.T("در انتظار");
         private readonly HashSet<Process> children = new HashSet<Process>();
         private CancellationTokenSource run, videoUpload;
         private Process receiver;
@@ -108,7 +66,7 @@ namespace Zrmm
         private DateTime lastPreview;
         private string selectedEncoder = "libx264";
         public string ClientId { get; private set; }
-        public volatile string QualityReason = "کیفیت آغازین";
+        public volatile string QualityReason = I18n.T("کیفیت آغازین");
         public volatile bool BufferConfirmed;
         public volatile bool ServerOnline;
         public volatile string GeneralError;
@@ -119,7 +77,7 @@ namespace Zrmm
         public int UploadKbps { get { return networkKbps; } }
         public int AudioKbps { get { return audioKbps; } }
         public int ResponseMs { get { return responseMs; } }
-        public string Quality { get { return QualityNames[quality]; } }
+        public string Quality { get { return Settings.VideoQuality == "Original" ? I18n.T("بدون تغییر") : QualityNames[quality]; } }
         public string Encoder { get { return selectedEncoder; } }
         public Settings Settings;
 
@@ -135,7 +93,8 @@ namespace Zrmm
             }
             ServicePointManager.DefaultConnectionLimit = Math.Max(8, ServicePointManager.DefaultConnectionLimit);
             Logs = new StudioLogs(Settings.Folder, () => Settings.Token);
-            Log("برنامه اجرا شد. نسخه " + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
+            Logs.AdditionalSecrets = () => new[] {Settings.ObsPassword, Settings.GithubToken};
+            Log(I18n.T("برنامه اجرا شد. نسخه ") + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
             Task.Run(() => ReportErrors(diagnostics.Token));
         }
         public static long Now() { return (long)(DateTime.UtcNow - Epoch).TotalSeconds; }
@@ -145,7 +104,7 @@ namespace Zrmm
         {
             var root = new Uri(Settings.Server.TrimEnd('/') + "/");
             if (root.Scheme != "https" && !(root.IsLoopback && root.Scheme == "http"))
-                throw new InvalidOperationException("آدرس سرور باید HTTPS باشد.");
+                throw new InvalidOperationException(I18n.T("آدرس سرور باید HTTPS باشد."));
             return new Uri(root, route);
         }
 
@@ -160,7 +119,7 @@ namespace Zrmm
                 response.EnsureSuccessStatusCode();
                 var data = Object(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
                 int value = Convert.ToInt32(data["buffer_seconds"]);
-                if (value < 10 || value > 900) throw new InvalidDataException("مقدار بافر سرور نامعتبر است.");
+                if (value < 10 || value > 900) throw new InvalidDataException(I18n.T("مقدار بافر سرور نامعتبر است."));
                 if (data.ContainsKey("server_time"))
                     clockOffset = (int)(Convert.ToInt64(data["server_time"]) - Now());
                 if (Settings.Buffer != value)
@@ -170,7 +129,7 @@ namespace Zrmm
                 }
                 BufferConfirmed = true;
                 ServerOnline = true;
-                Log("بافر سرور دریافت شد: " + value + " ثانیه؛ اختلاف ساعت " + clockOffset + " ثانیه.", "info", "server");
+                Log(I18n.T("بافر سرور دریافت شد: ") + value + I18n.T(" ثانیه؛ اختلاف ساعت ") + clockOffset + I18n.T(" ثانیه."), "info", "server");
             }
         }
 
@@ -195,13 +154,25 @@ namespace Zrmm
         {
             lock (processLock)
             {
+                if (!Settings.ManageReceiver) return;
                 if (receiver != null && !receiver.HasExited) return;
-                Log("در حال آماده‌سازی دریافت OBS روی " + Obs, "info", "obs");
-                receiver = StartProcess(MediaMtx, Quote(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "mediamtx.yml")), false);
+                string config = Path.Combine(Settings.Folder, "mediamtx.yml");
+                File.WriteAllText(config, "logLevel: warn\nrtsp: false\nrtmp: true\nrtmpAddress: 127.0.0.1:" + Settings.ReceiverPort +
+                    "\nhls: false\nwebrtc: false\nsrt: false\nmoq: false\npaths:\n  " + Settings.ObsPath + ":\n    source: publisher\n");
+                Log(I18n.T("در حال آماده‌سازی دریافت OBS روی ") + Settings.InputUrl, "info", "obs");
+                receiver = StartProcess(MediaMtx, Quote(config), false);
                 receiver.OutputDataReceived += (s, e) => ReceiverLog(e.Data);
                 receiver.ErrorDataReceived += (s, e) => ReceiverLog(e.Data);
                 receiver.BeginOutputReadLine();
                 receiver.BeginErrorReadLine();
+            }
+        }
+
+        public void ResetReceiver()
+        {
+            lock (processLock)
+            {
+                if (receiver != null) { Kill(receiver); receiver.Dispose(); receiver = null; }
             }
         }
 
@@ -269,16 +240,17 @@ namespace Zrmm
         {
             if (Busy) return;
             if (String.IsNullOrWhiteSpace(Settings.Token))
-                throw new InvalidOperationException("کلید ارسال را در تنظیمات وارد کنید.");
+                throw new InvalidOperationException(I18n.T("کلید ارسال را در تنظیمات وارد کنید."));
             if (!Settings.Radio && !Settings.Video)
-                throw new InvalidOperationException("حداقل یکی از خروجی‌های صدا یا تصویر را فعال کنید.");
+                throw new InvalidOperationException(I18n.T("حداقل یکی از خروجی‌های صدا یا تصویر را فعال کنید."));
             Url("api/config");
             if (Settings.Video || Settings.AudioSource == "OBS") PrepareReceiver();
             selectedEncoder = Settings.Encoder == "Auto" ? available.FirstOrDefault() ?? "libx264" : Settings.Encoder;
-            if (selectedEncoder != "libx264" && !available.Contains(selectedEncoder))
-                throw new InvalidOperationException("انکودر انتخابی در این سیستم قابل استفاده نیست.");
-            quality = 2;
-            QualityReason = "کیفیت آغازین؛ تنظیم خودکار متناسب با سرعت ارسال";
+            if (Settings.VideoQuality != "Original" && selectedEncoder != "libx264" && !available.Contains(selectedEncoder))
+                throw new InvalidOperationException(I18n.T("انکودر انتخابی در این سیستم قابل استفاده نیست."));
+            Settings.Validate();
+            quality = Settings.VideoQuality == "Auto" || Settings.VideoQuality == "Original" ? 2 : Array.IndexOf(QualityNames, Settings.VideoQuality);
+            QualityReason = Settings.VideoQuality == "Original" ? I18n.T("ارسال مستقیم ویدئوی فشردهٔ OBS؛ بدون تغییر بیت‌ریت و ابعاد") : Settings.VideoQuality == "Auto" ? I18n.T("کیفیت آغازین؛ تنظیم خودکار متناسب با سرعت ارسال") : I18n.T("کیفیت ثابت انتخاب‌شده");
             congestionCount = recoveryCount = networkKbps = audioKbps = responseMs = 0;
             holdVideo = false;
             Paused = false;
@@ -297,8 +269,8 @@ namespace Zrmm
             foreach (var task in tasks)
                 task.ContinueWith(failed => Log(failed.Exception.ToString(), "error", "workers"),
                     TaskContinuationOptions.OnlyOnFaulted);
-            Log("شروع ضبط و ارسال؛ صدا=" + Settings.AudioSource + "، تصویر=" + Settings.Video +
-                "، انکودر=" + selectedEncoder + "، طول قطعه=" + Settings.Seconds + " ثانیه.");
+            Log(I18n.T("شروع ضبط و ارسال؛ صدا=") + Settings.AudioSource + I18n.T("، تصویر=") + Settings.Video +
+                I18n.T("، انکودر=") + selectedEncoder + I18n.T("، طول قطعه=") + Settings.Seconds + I18n.T(" ثانیه."));
         }
 
         public async Task Stop(bool pause)
@@ -314,13 +286,13 @@ namespace Zrmm
             Audio.Active = Video.Active = false;
             foreach (var track in new[] {Audio, Video})
             {
-                track.Recording = track.Sending = pause ? "مکث" : "متوقف";
+                track.Recording = track.Sending = pause ? I18n.T("مکث") : I18n.T("متوقف");
                 track.State = pause ? "paused" : "stopped";
                 track.Fresh = false;
                 track.CaptureError = track.UploadError = null;
             }
             GeneralError = null;
-            Log(pause ? "پخش با درخواست اپراتور مکث شد." : "پخش با درخواست اپراتور متوقف شد.");
+            Log(pause ? I18n.T("پخش با درخواست اپراتور مکث شد.") : I18n.T("پخش با درخواست اپراتور متوقف شد."));
             try
             {
                 using (var deadline = new CancellationTokenSource(1800))
@@ -332,7 +304,7 @@ namespace Zrmm
         public void Shutdown()
         {
             diagnostics.Cancel();
-            Log("برنامه بسته شد.");
+            Log(I18n.T("برنامه بسته شد."));
             if (run != null) run.Cancel();
             StopChildren();
             lock (processLock)
@@ -356,12 +328,12 @@ namespace Zrmm
         {
             bool video = track == Video;
             bool obs = video || Settings.AudioSource == "OBS";
-            string input = obs ? "-rw_timeout 12000000 -i " + Obs :
+            string input = obs ? "-rw_timeout 12000000 -i " + Quote(Settings.InputUrl) :
                 "-thread_queue_size 512 -f dshow -i " + Quote("audio=" + Settings.AudioSource);
             string encode;
             if (video)
             {
-                int height = new[] {360, 480, 720}[level], rate = VideoRates[level];
+                int height = new[] {360, 480, 720, 1080}[level], rate = VideoRates[level];
                 encode = "-map 0:v:0 -an -vf scale=-2:" + height + ",fps=25 -pix_fmt yuv420p -c:v " + selectedEncoder +
                     (selectedEncoder == "libx264" ? " -preset veryfast -threads 4" : "") +
                     (selectedEncoder == "h264_qsv" ? " -look_ahead 0 -async_depth 1" : "") +
@@ -377,6 +349,7 @@ namespace Zrmm
                     ",asetnsamples=n=12000:p=0,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.Peak_level") +
                     " -c:a aac -b:a 128k -ac 2";
             }
+            if (video && Settings.VideoQuality == "Original") encode = "-map 0:v:0 -an -c:v copy";
             return "-hide_banner -nostats -loglevel info -y " + input + " " + encode +
                 " -f segment -segment_time " + Settings.Seconds + " -segment_atclocktime 1" +
                 " -reset_timestamps 1 -segment_format mpegts -segment_list pipe:1 -segment_list_type csv" +
@@ -401,10 +374,10 @@ namespace Zrmm
                 var outputGate = new object();
                 try
                 {
-                    track.Recording = track == Video || Settings.AudioSource == "OBS" ? "در انتظار OBS" : "در حال اتصال به ورودی";
+                    track.Recording = track == Video || Settings.AudioSource == "OBS" ? I18n.T("در انتظار OBS") : I18n.T("در حال اتصال به ورودی");
                     track.State = "waiting";
-                    Log("شروع FFmpeg؛ ورودی=" + (track == Video || Settings.AudioSource == "OBS" ? Obs : Settings.AudioSource) +
-                        (track == Video ? "؛ انکودر=" + selectedEncoder + "؛ کیفیت=" + Quality : ""), "info", track.Name);
+                    Log(I18n.T("شروع FFmpeg؛ ورودی=") + (track == Video || Settings.AudioSource == "OBS" ? Settings.InputUrl : Settings.AudioSource) +
+                        (track == Video ? I18n.T("؛ انکودر=") + selectedEncoder + I18n.T("؛ کیفیت=") + Quality : ""), "info", track.Name);
                     using (var process = StartProcess(Ffmpeg,
                         CaptureArguments(track, Path.Combine(stage, "%Y%m%d_%H%M%S.ts"), profile), true))
                     {
@@ -419,10 +392,10 @@ namespace Zrmm
                                 {
                                     lastOutput = DateTime.UtcNow;
                                     track.Fresh = true;
-                                    track.Recording = "فعال";
+                                    track.Recording = I18n.T("فعال");
                                     // The first file can begin between clock boundaries.
                                     if (Interlocked.Increment(ref closed) > 1) QueueSegment(track, stage, e.Data);
-                                    else Log("قطعهٔ اولیه برای هم‌ترازی زمان کنار گذاشته شد.", "info", track.Name);
+                                    else Log(I18n.T("قطعهٔ اولیه برای هم‌ترازی زمان کنار گذاشته شد."), "info", track.Name);
                                     if (track == Video && profile != quality) Interlocked.Exchange(ref changeAt, Now());
                                 }
                                 catch (Exception error)
@@ -458,7 +431,7 @@ namespace Zrmm
                                 }
                                 if ((DateTime.UtcNow - lastOutput).TotalSeconds > Math.Max(20, Settings.Seconds * 3))
                                 {
-                                    Log("FFmpeg در مهلت مقرر قطعهٔ کامل تولید نکرد؛ فرایند دوباره اجرا می‌شود.", "error", track.Name);
+                                    Log(I18n.T("FFmpeg در مهلت مقرر قطعهٔ کامل تولید نکرد؛ فرایند دوباره اجرا می‌شود."), "error", track.Name);
                                     Kill(process);
                                     break;
                                 }
@@ -469,8 +442,8 @@ namespace Zrmm
                             {
                                 string detail;
                                 lock (outputGate) detail = String.Join(" | ", outputTail);
-                                throw new IOException("FFmpeg متوقف شد؛ exit=" + process.ExitCode +
-                                    "؛ قطعه‌های کامل=" + closed + "؛ " + detail);
+                                throw new IOException(I18n.T("FFmpeg متوقف شد؛ exit=") + process.ExitCode +
+                                    I18n.T("؛ قطعه‌های کامل=") + closed + I18n.T("؛ ") + detail);
                             }
                         }
                         finally { lock (processLock) children.Remove(process); }
@@ -488,7 +461,7 @@ namespace Zrmm
                         {
                             selectedEncoder = "libx264";
                             stalledEncoder = 0;
-                            Log("انکودر گرافیکی قطعه تولید نکرد؛ ارسال تصویر با CPU ادامه پیدا می‌کند.", "warning", "video");
+                            Log(I18n.T("انکودر گرافیکی قطعه تولید نکرد؛ ارسال تصویر با CPU ادامه پیدا می‌کند."), "warning", "video");
                         }
                         token.WaitHandle.WaitOne(1600);
                     }
@@ -504,12 +477,12 @@ namespace Zrmm
         private void QueueSegment(Track track, string stage, string csv)
         {
             var fields = Regex.Match(csv, "(?:^|[/\\\\])([0-9]{8}_[0-9]{6}\\.ts)\"?,([0-9.]+),([0-9.]+)$");
-            if (!fields.Success) throw new InvalidDataException("فهرست قطعهٔ FFmpeg نامعتبر است.");
+            if (!fields.Success) throw new InvalidDataException(I18n.T("فهرست قطعهٔ FFmpeg نامعتبر است."));
             double duration = Double.Parse(fields.Groups[3].Value, CultureInfo.InvariantCulture) -
                 Double.Parse(fields.Groups[2].Value, CultureInfo.InvariantCulture);
             if (Math.Abs(duration - Settings.Seconds) > 0.8)
-                throw new InvalidDataException("مدت قطعه نامعتبر است؛ مدت واقعی=" +
-                    duration.ToString("0.000", CultureInfo.InvariantCulture) + "؛ مدت تنظیم‌شده=" + Settings.Seconds);
+                throw new InvalidDataException(I18n.T("مدت قطعه نامعتبر است؛ مدت واقعی=") +
+                    duration.ToString("0.000", CultureInfo.InvariantCulture) + I18n.T("؛ مدت تنظیم‌شده=") + Settings.Seconds);
             string name = fields.Groups[1].Value;
             DateTime local = DateTime.ParseExact(Path.GetFileNameWithoutExtension(name), "yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
             long start = (long)(local.ToUniversalTime() - Epoch).TotalSeconds;
@@ -519,13 +492,13 @@ namespace Zrmm
             stamp = ((stamp + seconds / 2) / seconds) * seconds;
             string source = Path.Combine(stage, name);
             if (!File.Exists(source) || new FileInfo(source).Length < 376)
-                throw new InvalidDataException("فایل قطعه کامل نشده یا خالی است: " + name);
+                throw new InvalidDataException(I18n.T("فایل قطعه کامل نشده یا خالی است: ") + name);
             long bytes = new FileInfo(source).Length;
             string destination = Path.Combine(track.Queue, stamp + "-" + seconds + ".ts");
             if (!File.Exists(destination)) File.Move(source, destination);
             track.CaptureError = null;
-            Log("قطعه وارد صف شد: " + Path.GetFileName(destination) + "؛ " +
-                bytes + " بایت.", "info", track.Name);
+            Log(I18n.T("قطعه وارد صف شد: ") + Path.GetFileName(destination) + I18n.T("؛ ") +
+                bytes + I18n.T(" بایت."), "info", track.Name);
             if (track == Audio && Directory.EnumerateFiles(track.Queue, "*.ts").Take(3).Count() >= 3)
                 SetAudioPriority(true);
         }
@@ -565,7 +538,7 @@ namespace Zrmm
                     if (track == Audio) SetAudioPriority(pending.Count >= 3 || (holdVideo && pending.Count > 1));
                     if (track == Video && holdVideo)
                     {
-                        track.Sending = "اولویت با صدا";
+                        track.Sending = I18n.T("اولویت با صدا");
                         track.State = "priority_audio";
                     }
                     else if (pending.Count != 0)
@@ -575,7 +548,7 @@ namespace Zrmm
                     }
                     else
                     {
-                        track.Sending = "در انتظار قطعه";
+                        track.Sending = I18n.T("در انتظار قطعه");
                         track.State = track.Error != null ? "error" : track.Fresh ? "recording" : "waiting";
                     }
                 }
@@ -583,7 +556,7 @@ namespace Zrmm
                 catch (Exception error)
                 {
                     track.UploadError = error.Message;
-                    track.Sending = "خطای ارسال";
+                    track.Sending = I18n.T("خطای ارسال");
                     track.State = "error";
                     if (track == Video) Adapt(true);
                     Log(error.Message, "error", track.Name + "-upload");
@@ -601,11 +574,11 @@ namespace Zrmm
                 holdVideo = hold;
                 if (hold)
                 {
-                    ChangeQuality(Math.Max(0, quality - 1), "اولویت ارسال صدا");
+                    ChangeQuality(Math.Max(0, quality - 1), I18n.T("اولویت ارسال صدا"));
                     if (videoUpload != null) videoUpload.Cancel();
-                    Log("Video paused for audio queue.");
+                    Log(I18n.T("ارسال تصویر برای تخلیهٔ صف صدا مکث شده است."));
                 }
-                else Log("Video upload resumed.");
+                else Log(I18n.T("ارسال تصویر از سر گرفته شد."));
             }
         }
 
@@ -614,23 +587,23 @@ namespace Zrmm
             if (slow)
             {
                 recoveryCount = 0;
-                if (++congestionCount >= 2) { ChangeQuality(Math.Max(0, quality - 1), "کاهش سرعت ارسال یا رشد صف تصویر"); congestionCount = 0; }
+                if (++congestionCount >= 2) { ChangeQuality(Math.Max(0, quality - 1), I18n.T("کاهش سرعت ارسال یا رشد صف تصویر")); congestionCount = 0; }
             }
             else
             {
                 congestionCount = 0;
                 if (quality < 2 && networkKbps > (VideoRates[quality + 1] + 128) * 1.35 &&
                     Video.Pending <= 1 && Audio.Pending <= 1 && ++recoveryCount >= 5)
-                { ChangeQuality(quality + 1, "پایداری ارتباط و افزایش ظرفیت ارسال"); recoveryCount = 0; }
+                { ChangeQuality(quality + 1, I18n.T("پایداری ارتباط و افزایش ظرفیت ارسال")); recoveryCount = 0; }
             }
         }
 
         private void ChangeQuality(int value, string reason)
         {
-            if (quality == value) return;
+            if (Settings.VideoQuality != "Auto" || quality == value) return;
             quality = value;
             QualityReason = reason;
-            Log("کیفیت تصویر به " + Quality + " تغییر کرد؛ " + reason, "info", "quality");
+            Log(I18n.T("کیفیت تصویر به ") + Quality + I18n.T(" تغییر کرد؛ ") + reason, "info", "quality");
         }
 
         private async Task Upload(Track track, FileInfo file, CancellationToken runToken)
@@ -648,7 +621,7 @@ namespace Zrmm
                 }
             try
             {
-                track.Sending = "در حال ارسال";
+                track.Sending = I18n.T("در حال ارسال");
                 track.State = "uploading";
                 using (var input = file.OpenRead())
                 using (var request = Request("api/upload", new StreamContent(input)))
@@ -663,7 +636,7 @@ namespace Zrmm
                         {
                             string body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                             if (body.Length > 500) body = body.Substring(0, 500);
-                            throw new IOException("HTTP " + (int)response.StatusCode + "؛ فایل " + file.Name + "؛ " + body);
+                            throw new IOException("HTTP " + (int)response.StatusCode + I18n.T("؛ فایل ") + file.Name + I18n.T("؛ ") + body);
                         }
                         var receipt = Object(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
                         if (Convert.ToBoolean(receipt["accepted"]))
@@ -679,13 +652,13 @@ namespace Zrmm
                                 TryPreview(file);
                             }
                             else audioKbps = audioKbps == 0 ? measured : (audioKbps * 2 + measured) / 3;
-                            Log("سرور دریافت را تأیید کرد: " + file.Name + "؛ " +
+                            Log(I18n.T("سرور دریافت را تأیید کرد: ") + file.Name + I18n.T("؛ ") +
                                 stopwatch.ElapsedMilliseconds + " ms.", "info", track.Name + "-upload");
                         }
                         else if (receipt.ContainsKey("reason") && (String)receipt["reason"] == "expired")
                             track.Expired++;
                         else if (!receipt.ContainsKey("reason") || (String)receipt["reason"] != "published")
-                            throw new IOException("سرور دریافت قطعه را تأیید نکرد.");
+                            throw new IOException(I18n.T("سرور دریافت قطعه را تأیید نکرد."));
                     }
                 }
                 file.Delete();
@@ -693,7 +666,7 @@ namespace Zrmm
             catch (OperationCanceledException)
             {
                 if (!runToken.IsCancellationRequested && !(track == Video && holdVideo))
-                    throw new IOException("زمان ارسال قطعه تمام شد.");
+                    throw new IOException(I18n.T("زمان ارسال قطعه تمام شد."));
             }
             finally
             {
@@ -781,7 +754,7 @@ namespace Zrmm
                 catch (OperationCanceledException) { if (token.IsCancellationRequested) return; }
                 catch (Exception error)
                 {
-                    GeneralError = "ارتباط با سرور: " + error.Message;
+                    GeneralError = I18n.T("ارتباط با سرور: ") + error.Message;
                     ServerOnline = false;
                     Log(GeneralError, "error", "server");
                 }
@@ -797,9 +770,9 @@ namespace Zrmm
                 try
                 {
                     var entries = Logs.Pending();
-                    if (entries.Length == 0) ReportState = "خطای ارسال‌نشده‌ای نیست";
-                    else if (String.IsNullOrWhiteSpace(Settings.Token)) ReportState = "کلید اتصال لازم است";
-                    else if (Audio.Pending > 1 && Audio.Error == null) ReportState = "در انتظار سبک شدن صف صدا";
+                    if (entries.Length == 0) ReportState = I18n.T("خطای ارسال‌نشده‌ای نیست");
+                    else if (String.IsNullOrWhiteSpace(Settings.Token)) ReportState = I18n.T("کلید اتصال لازم است");
+                    else if (Audio.Pending > 1 && Audio.Error == null) ReportState = I18n.T("در انتظار سبک شدن صف صدا");
                     else
                     {
                         var body = new JavaScriptSerializer().Serialize(new {entries = entries});
@@ -809,9 +782,9 @@ namespace Zrmm
                             response.EnsureSuccessStatusCode();
                             var receipt = Object(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
                             var ids = receipt["accepted_ids"] as System.Collections.IEnumerable;
-                            if (ids == null) throw new InvalidDataException("تأیید خطاها از سرور معتبر نیست.");
+                            if (ids == null) throw new InvalidDataException(I18n.T("تأیید خطاها از سرور معتبر نیست."));
                             Logs.Acknowledge(ids.Cast<object>().OfType<string>());
-                            ReportState = "ارسال خطاها به سرور موفق بود";
+                            ReportState = I18n.T("ارسال خطاها به سرور موفق بود");
                             lastFailure = null;
                         }
                     }
@@ -819,10 +792,10 @@ namespace Zrmm
                 catch (OperationCanceledException) { if (token.IsCancellationRequested) return; }
                 catch (Exception error)
                 {
-                    ReportState = "ارسال خطاها ناموفق؛ برای تلاش مجدد ذخیره شده‌اند";
+                    ReportState = I18n.T("ارسال خطاها ناموفق؛ برای تلاش مجدد ذخیره شده‌اند");
                     if (lastFailure != error.Message)
                     {
-                        Log("ارسال گزارش خطا: " + error.Message, "warning", "diagnostics");
+                        Log(I18n.T("ارسال گزارش خطا: ") + error.Message, "warning", "diagnostics");
                         lastFailure = error.Message;
                     }
                 }

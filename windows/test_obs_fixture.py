@@ -1,0 +1,85 @@
+"""Local obs-websocket v5 fixture: real framing/auth, delayed transitions, no OBS installation."""
+import base64
+import hashlib
+import json
+from pathlib import Path
+import socketserver
+import struct
+import sys
+import threading
+
+lock = threading.Lock()
+state = {"active": False, "starts": 0, "stops": 0}
+salt, challenge = "test-salt", "test-challenge"
+password = "fixture-password"
+
+
+def digest(value):
+    return base64.b64encode(hashlib.sha256(value.encode()).digest()).decode()
+
+
+class Handler(socketserver.StreamRequestHandler):
+    def receive(self):
+        header = self.rfile.read(2)
+        if len(header) != 2:
+            raise EOFError
+        opcode, size = header[0] & 15, header[1] & 127
+        if opcode == 8:
+            raise EOFError
+        if size == 126:
+            size = struct.unpack("!H", self.rfile.read(2))[0]
+        elif size == 127:
+            size = struct.unpack("!Q", self.rfile.read(8))[0]
+        if size > 65536:
+            raise ValueError("oversize request")
+        mask = self.rfile.read(4) if header[1] & 128 else None
+        raw = self.rfile.read(size)
+        if mask:
+            raw = bytes(value ^ mask[i % 4] for i, value in enumerate(raw))
+        return json.loads(raw)
+
+    def send(self, value):
+        raw = json.dumps(value).encode()
+        header = bytes([0x81, len(raw)]) if len(raw) < 126 else bytes([0x81, 126]) + struct.pack("!H", len(raw))
+        self.wfile.write(header + raw)
+        self.wfile.flush()
+
+    def handle(self):
+        self.connection.settimeout(10)
+        try:
+            headers = {}
+            while line := self.rfile.readline():
+                if line == b"\r\n":
+                    break
+                if b":" in line:
+                    name, value = line.decode().split(":", 1)
+                    headers[name.lower()] = value.strip()
+            accept = base64.b64encode(hashlib.sha1((headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
+            self.wfile.write(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
+            self.send({"op": 0, "d": {"rpcVersion": 1, "authentication": {"salt": salt, "challenge": challenge}}})
+            identify = self.receive()
+            if identify["d"].get("authentication") != digest(digest(password + salt) + challenge):
+                return
+            self.send({"op": 2, "d": {"negotiatedRpcVersion": 1}})
+            while True:
+                request = self.receive()["d"]
+                name = request["requestType"]
+                with lock:
+                    if name == "StartStream":
+                        state["active"] = True
+                        state["starts"] += 1
+                    elif name == "StopStream":
+                        state["active"] = False
+                        state["stops"] += 1
+                    response = {"outputActive": state["active"], "outputReconnecting": False} if name == "GetStreamStatus" else {}
+                    Path(sys.argv[2]).write_text(json.dumps(state))
+                self.send({"op": 7, "d": {"requestId": request["requestId"], "requestStatus": {"result": True, "code": 100}, "responseData": response}})
+        except (EOFError, ConnectionError, TimeoutError):
+            pass
+
+
+if __name__ == "__main__":
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Handler) as server:
+        server.daemon_threads = True
+        Path(sys.argv[1]).write_text(str(server.server_address[1]))
+        server.serve_forever()

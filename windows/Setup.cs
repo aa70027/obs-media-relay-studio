@@ -11,6 +11,7 @@ using System.Net.Http;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
+using Zrmm;
 
 [assembly: AssemblyTitle("ZRMM Studio Setup")]
 [assembly: AssemblyProduct("ZRMM Studio")]
@@ -44,6 +45,11 @@ internal static class Setup
     private static int Run(string[] args)
     {
         Application.EnableVisualStyles();
+        I18n.Current = Settings.Load().Language;
+        string selectedLanguage = args.FirstOrDefault(a => a.StartsWith("--language="));
+        selectedLanguage = selectedLanguage == null ? Environment.GetEnvironmentVariable("ZRMM_SETUP_LANGUAGE") : selectedLanguage.Substring(11);
+        if (!String.IsNullOrEmpty(selectedLanguage)) I18n.Current = selectedLanguage;
+        else if (!args.Contains("--startup-check") && !args.Contains("--silent") && !args.Contains("--update") && !I18n.ChooseLanguage()) return 0;
         Zrmm.StartupDiagnostics.Stage("Visual styles initialized; preparing installer window");
         if (args.Contains("--startup-check"))
         {
@@ -101,7 +107,7 @@ internal static class Setup
             running.Dispose();
             Thread.Sleep(1000);
         }
-        throw new InvalidOperationException("برای ادامه، ZRMM Studio را از کنار ساعت ببندید.");
+        throw new InvalidOperationException(I18n.T("برای ادامه، ZRMM Studio را از کنار ساعت ببندید."));
     }
 
     private static void Install()
@@ -110,7 +116,7 @@ internal static class Setup
         Directory.CreateDirectory(staging);
         try
         {
-            Progress("آماده‌سازی فایل‌های نصب…", false);
+            Progress(I18n.T("آماده‌سازی فایل‌های نصب…"), false);
             using (var payload = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.zip"))
             using (var zip = new ZipArchive(payload, ZipArchiveMode.Read))
             {
@@ -118,11 +124,11 @@ internal static class Setup
                 {
                     string target = Path.GetFullPath(Path.Combine(staging, entry.FullName));
                     if (!target.StartsWith(staging + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException("Invalid installer package.");
+                        throw new InvalidDataException(I18n.T("بستهٔ نصب معتبر نیست."));
                     Directory.CreateDirectory(Path.GetDirectoryName(target));
                     if (!String.IsNullOrEmpty(entry.Name))
                     {
-                        Progress("نصب " + entry.FullName, false);
+                        Progress(I18n.T("نصب ") + entry.FullName, false);
                         entry.ExtractToFile(target, false);
                     }
                 }
@@ -138,7 +144,8 @@ internal static class Setup
             {
                 Directory.Move(staging, Root);
                 Register(manager);
-                Progress("فایل‌ها و میان‌برهای برنامه نصب شدند.", false);
+                var preferences = Settings.Load(); preferences.Language = I18n.Current; preferences.Save();
+                Progress(I18n.T("فایل‌ها و میان‌برهای برنامه نصب شدند."), false);
             }
             catch
             {
@@ -154,12 +161,16 @@ internal static class Setup
     {
         string app = Path.Combine(Root, App);
         using (var key = Registry.CurrentUser.CreateSubKey(Key + "Run"))
-            key.SetValue("ZRMM Studio", "\"" + app + "\" --tray");
+        {
+            if (Settings.Load().RunAtLogin) key.SetValue("ZRMM Studio", "\"" + app + "\" --tray");
+            else key.DeleteValue("ZRMM Studio", false);
+        }
         using (var key = Registry.CurrentUser.CreateSubKey(Key + "Uninstall\\ZRMM Studio"))
         {
             key.SetValue("DisplayName", "ZRMM Studio");
             key.SetValue("DisplayVersion", FileVersionInfo.GetVersionInfo(app).FileVersion);
-            key.SetValue("Publisher", "ZRMM");
+            key.SetValue("Publisher", "Amir Rahimi");
+            key.SetValue("URLInfoAbout", "https://github.com/aa70027/obs-media-relay-studio");
             key.SetValue("DisplayIcon", app);
             key.SetValue("UninstallString", "\"" + manager + "\" --uninstall");
             key.SetValue("InstallLocation", Root);
@@ -178,19 +189,19 @@ internal static class Setup
 
     private static void Remove()
     {
-        Progress("حذف فایل‌های برنامه و میان‌برها…", false);
+        Progress(I18n.T("حذف فایل‌های برنامه و میان‌برها…"), false);
         using (var key = Registry.CurrentUser.OpenSubKey(Key + "Run", true))
             if (key != null) key.DeleteValue("ZRMM Studio", false);
         Registry.CurrentUser.DeleteSubKeyTree(Key + "Uninstall\\ZRMM Studio", false);
         File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "ZRMM Studio.lnk"));
         if (Directory.Exists(Root)) Directory.Delete(Root, true);
         if (Directory.Exists(Backup)) Directory.Delete(Backup, true);
-        Progress("حذف نصب پایان یافت.", false);
+        Progress(I18n.T("حذف نصب پایان یافت."), false);
     }
 
     private static void Rollback()
     {
-        if (!Directory.Exists(Backup)) throw new InvalidOperationException("نسخهٔ قبلی پیدا نشد.");
+        if (!Directory.Exists(Backup)) throw new InvalidOperationException(I18n.T("نسخهٔ قبلی پیدا نشد."));
         string displaced = Root + ".displaced-" + Guid.NewGuid().ToString("N");
         if (Directory.Exists(Root)) Directory.Move(Root, displaced);
         try { Directory.Move(Backup, Root); }
@@ -204,11 +215,11 @@ internal static class Setup
     }
 
     internal static bool Installed { get { return File.Exists(Path.Combine(Root, App)); } }
-    internal static string InstalledVersion { get { return Installed ? FileVersionInfo.GetVersionInfo(Path.Combine(Root, App)).FileVersion : "نصب نشده"; } }
+    internal static string InstalledVersion { get { return Installed ? FileVersionInfo.GetVersionInfo(Path.Combine(Root, App)).FileVersion : I18n.T("نصب نشده"); } }
     internal static bool Previous { get { return Directory.Exists(Backup); } }
     internal static void Operate(string action)
     {
-        Progress("بررسی وضعیت اجرای برنامه…", false);
+        Progress(I18n.T("بررسی وضعیت اجرای برنامه…"), false);
         WaitForStudio();
         if (action == "remove") Remove();
         else if (action == "rollback") Rollback();
@@ -230,8 +241,8 @@ internal sealed class SetupWindow : Form
 
     internal SetupWindow()
     {
-        Text = "نصب ZRMM Studio";
-        Size = new Size(820, 620);
+        Text = I18n.T("نصب ZRMM Studio");
+        Size = new Size(880, 650);
         MinimumSize = new Size(740, 560);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 10);
@@ -240,37 +251,42 @@ internal sealed class SetupWindow : Form
         BackColor = Color.FromArgb(237, 244, 248);
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("StudioIcon.ico"))
         using (var icon = new Icon(stream, new Size(64, 64))) Icon = (Icon)icon.Clone();
-        var layout = new TableLayoutPanel {Dock = DockStyle.Fill, Padding = new Padding(22), ColumnCount = 1, RowCount = 6};
+        var layout = new TableLayoutPanel {Dock = DockStyle.Fill, Padding = new Padding(22), ColumnCount = 1, RowCount = 7};
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 55));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
         Controls.Add(layout);
         var header = new Panel {Dock = DockStyle.Fill, BackColor = navy};
         var picture = new PictureBox {Dock = DockStyle.Right, Width = 80, Image = Icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom};
-        var title = new Label {Text = "ZRMM STUDIO\nنصب و مدیریت برنامهٔ ویندوز", Dock = DockStyle.Fill,
+        var title = new Label {Text = I18n.T("ZRMM STUDIO\nنصب و مدیریت برنامهٔ ویندوز"), Dock = DockStyle.Fill,
             ForeColor = Color.White, Font = new Font("Segoe UI", 15, FontStyle.Bold), TextAlign = ContentAlignment.MiddleRight,
             Padding = new Padding(18, 0, 18, 0)};
         header.Controls.Add(title); header.Controls.Add(picture);
         layout.Controls.Add(header, 0, 0);
-        version = new Label {Text = "در حال بررسی آخرین نسخه از سایت…", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight};
+        var credit = new LinkLabel {Text = "Amir Rahimi · github.com/aa70027", Dock = DockStyle.Bottom,
+            Height = 25, RightToLeft = RightToLeft.No, LinkColor = navy};
+        credit.LinkClicked += (s, e) => Process.Start("https://github.com/aa70027");
+        layout.Controls.Add(credit, 0, 6);
+        version = new Label {Text = I18n.T("در حال بررسی آخرین نسخه از سایت…"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight};
         layout.Controls.Add(version, 0, 1);
         log = new RichTextBox {Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.White, BorderStyle = BorderStyle.None,
             Font = new Font("Segoe UI", 10), RightToLeft = RightToLeft.Yes};
         layout.Controls.Add(log, 0, 2);
         progress = new ProgressBar {Dock = DockStyle.Fill, Style = ProgressBarStyle.Blocks};
         layout.Controls.Add(progress, 0, 3);
-        status = new Label {Text = "در حال بررسی…", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight};
+        status = new Label {Text = I18n.T("در حال بررسی…"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight};
         layout.Controls.Add(status, 0, 4);
         var actions = new FlowLayoutPanel {Dock = DockStyle.Fill, WrapContents = false};
-        install = Button("نصب / آپدیت", async () => await Operate("install"));
-        reinstall = Button("نصب مجدد", async () => await Operate("reinstall"));
-        remove = Button("حذف نصب", async () => await Operate("remove"));
-        rollback = Button("نسخهٔ قبلی", async () => await Operate("rollback"));
-        exit = Button("خروج", () => { Close(); return Task.FromResult(0); });
-        launch = new CheckBox {Text = "اجرای برنامه", Checked = true, AutoSize = true, Margin = new Padding(8, 12, 0, 0)};
+        install = Button(I18n.T("نصب / آپدیت"), async () => await Operate("install"));
+        reinstall = Button(I18n.T("نصب مجدد"), async () => await Operate("reinstall"));
+        remove = Button(I18n.T("حذف نصب"), async () => await Operate("remove"));
+        rollback = Button(I18n.T("نسخهٔ قبلی"), async () => await Operate("rollback"));
+        exit = Button(I18n.T("خروج"), () => { Close(); return Task.FromResult(0); });
+        launch = new CheckBox {Text = I18n.T("اجرای برنامه"), Checked = true, AutoSize = true, Margin = new Padding(8, 12, 0, 0)};
         actions.Controls.AddRange(new Control[] {install, reinstall, remove, rollback, exit, launch});
         layout.Controls.Add(actions, 0, 5);
         Setup.Progress = (message, failed) => {
@@ -283,6 +299,7 @@ internal sealed class SetupWindow : Form
         };
         FormClosing += (s, e) => { if (busy) e.Cancel = true; };
         Enable(false);
+        I18n.Apply(this);
     }
 
     private Button Button(string label, Func<Task> action)
@@ -317,22 +334,20 @@ internal sealed class SetupWindow : Form
         string bundled = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         try
         {
-            using (var http = new HttpClient {Timeout = TimeSpan.FromSeconds(10)})
             {
-                var data = new JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string, object>>(
-                    await http.GetStringAsync("https://www.zrmm.ir/live/studio/releases/latest.json"));
-                string remote = Convert.ToString(data["version"]);
-                version.Text = "نسخهٔ نصب‌شده " + Setup.InstalledVersion + " · نسخهٔ این بسته " + bundled +
-                    "\nآخرین نسخهٔ سایت " + remote + (new Version(remote) > new Version(bundled) ? " · بستهٔ جدیدتری منتشر شده است" : " · این بسته به‌روز است");
-                Write("بررسی نسخهٔ سایت انجام شد.", false);
+                var release = await Updates.Latest(Settings.Load());
+                string remote = release.version;
+                version.Text = I18n.T("نسخهٔ نصب‌شده ") + Setup.InstalledVersion + I18n.T(" · نسخهٔ این بسته ") + bundled +
+                    I18n.T("\nآخرین نسخهٔ سایت ") + remote + (new Version(remote) > new Version(bundled) ? I18n.T(" · بستهٔ جدیدتری منتشر شده است") : I18n.T(" · این بسته به‌روز است"));
+                Write(I18n.T("بررسی نسخهٔ سایت انجام شد."), false);
             }
         }
         catch (Exception error)
         {
-            version.Text = "نسخهٔ نصب‌شده " + Setup.InstalledVersion + " · نسخهٔ بسته " + bundled + "\nبررسی اینترنتی نسخه انجام نشد.";
-            Write("بررسی نسخه: " + error.Message, true);
+            version.Text = I18n.T("نسخهٔ نصب‌شده ") + Setup.InstalledVersion + I18n.T(" · نسخهٔ بسته ") + bundled + I18n.T("\nبررسی اینترنتی نسخه انجام نشد.");
+            Write(I18n.T("بررسی نسخه: ") + error.Message, true);
         }
-        status.Text = Setup.Installed ? "برای ادامه یکی از گزینه‌ها را انتخاب کنید." : "آمادهٔ نصب";
+        status.Text = Setup.Installed ? I18n.T("برای ادامه یکی از گزینه‌ها را انتخاب کنید.") : I18n.T("آمادهٔ نصب");
         Enable(true);
     }
 
@@ -342,13 +357,13 @@ internal sealed class SetupWindow : Form
         busy = true;
         Enable(false);
         progress.Style = ProgressBarStyle.Marquee;
-        status.Text = action == "remove" ? "در حال حذف نصب…" : "در حال نصب…";
+        status.Text = action == "remove" ? I18n.T("در حال حذف نصب…") : I18n.T("در حال نصب…");
         try
         {
             await Task.Run(() => Setup.Operate(action));
             progress.Style = ProgressBarStyle.Blocks;
             progress.Value = 100;
-            status.Text = "عملیات با موفقیت پایان یافت.";
+            status.Text = I18n.T("عملیات با موفقیت پایان یافت.");
             Result = 0;
             Write(status.Text, false);
             if (action != "remove" && launch.Checked) Setup.Launch();
@@ -357,7 +372,7 @@ internal sealed class SetupWindow : Form
         {
             Result = 1;
             progress.Style = ProgressBarStyle.Blocks;
-            status.Text = "عملیات با خطا متوقف شد.";
+            status.Text = I18n.T("عملیات با خطا متوقف شد.");
             Write(error.Message, true);
         }
         finally { busy = false; Enable(true); }

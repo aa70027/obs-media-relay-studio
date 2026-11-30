@@ -1,0 +1,31 @@
+name: Publish signed Windows release
+on:
+  push:
+    branches: ['codex/release-*']
+    paths: ['release-upload/**', '.github/workflows/publish-windows.yml']
+permissions:
+  contents: write
+concurrency:
+  group: publish-windows-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Assemble and verify publisher-signed installer
+        id: verify
+        run: node .github/scripts/verify-release.cjs
+      - name: Publish verified release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ steps.verify.outputs.version }}
+          RELEASE_FILE: ${{ steps.verify.outputs.filename }}
+        run: |
+          SOURCE_COMMIT="$(cat release-upload/source-commit.txt)"
+          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          gh release create "v$RELEASE_VERSION" "dist/$RELEASE_FILE" dist/latest.json \
+            --target "$SOURCE_COMMIT" --title "ZRMM Studio $RELEASE_VERSION" \
+            --notes-file release-upload/notes.md --latest

@@ -1,8 +1,28 @@
 [
   {
+    "path": ".github/scripts/verify-release.cjs",
+    "bytes": 2613,
+    "sha256": "b0ffb1aedcf69049c0d132a39ffe54a86303bbe5f86e6a83c4b6cd83017497c5"
+  },
+  {
+    "path": ".github/workflows/publish-windows.yml",
+    "bytes": 1142,
+    "sha256": "060f62bb32f88d8e05e81b0a688f0b0511b8d4dba4fe9d718b56030f5e0cae3a"
+  },
+  {
     "path": ".gitignore",
-    "bytes": 286,
-    "sha256": "cbb801aba49fdaf0d9891d859242fc8e3f104040902de8252c43ede96e30c897"
+    "bytes": 374,
+    "sha256": "74a396cb00f5b0793502e2ab32351fbdc0f47319704ca3d63ffa92b333fb0fc5"
+  },
+  {
+    "path": "docs/ORIGINAL-ZRMM-README.fa.md",
+    "bytes": 16800,
+    "sha256": "c55f23d40883882b593fd2ae2c7e237f2000218481ce0a90f5c69876631d142a"
+  },
+  {
+    "path": "docs/WINDOWS-1.2.0.md",
+    "bytes": 11467,
+    "sha256": "44b1fe47a3f5c175a5746653590e30bc7a9d3d1d024792bd8bbc07c161adbd07"
   },
   {
     "path": "IMPORT-NOTES.json",
@@ -11,13 +31,8 @@
   },
   {
     "path": "README.md",
-    "bytes": 19617,
-    "sha256": "05731958b16ac1ea2d739ba457ed1c8bb5a3b2236d9198664ceb63ddcd7cc9ef"
-  },
-  {
-    "path": "docs/ORIGINAL-ZRMM-README.fa.md",
-    "bytes": 16800,
-    "sha256": "c55f23d40883882b593fd2ae2c7e237f2000218481ce0a90f5c69876631d142a"
+    "bytes": 21144,
+    "sha256": "f57f7636d2495a306ff436c1549299191934f2f4e7c8fe1f8fdb8a8fd3f35a23"
   },
   {
     "path": "server/bridge-site.py",
@@ -65,6 +80,11 @@
     "sha256": "1fbedcf8163fd9b47c3c077656d8e6e1eca4c2cb38ee1b2cd4c8ae824840927b"
   },
   {
+    "path": "server/push_service.py",
+    "bytes": 18147,
+    "sha256": "8377641c62af20f1eafa5c25de23028faedfa3362138d04f4d05d8dc263754b0"
+  },
+  {
     "path": "server/push-api.php",
     "bytes": 2149,
     "sha256": "01cf5310f55a8ac5adf192c2fc44a632c0af52cca8a3dee12ec182f29f1d589a"
@@ -88,11 +108,6 @@
     "path": "server/push-settings.php",
     "bytes": 3190,
     "sha256": "74a98ee2dc112a6130bf0878cd934819eb563cfdc94a60086172784b0fda8af3"
-  },
-  {
-    "path": "server/push_service.py",
-    "bytes": 18147,
-    "sha256": "8377641c62af20f1eafa5c25de23028faedfa3362138d04f4d05d8dc263754b0"
   },
   {
     "path": "server/radio-control-api.php",
@@ -151,8 +166,8 @@
   },
   {
     "path": "server/studio.py",
-    "bytes": 36112,
-    "sha256": "aed9bfa1a569424d33cf78c8380ae88a65193d97e6cda349021a8fa4ffa0e8e0"
+    "bytes": 36247,
+    "sha256": "d4fbfb4af8c95d485f386e9373be6150e35f9bdee08c292454b51511908caff4"
   },
   {
     "path": "server/style.css",
@@ -171,18 +186,18 @@
   },
   {
     "path": "server/test_origin.py",
-    "bytes": 5512,
-    "sha256": "49e96976005171e4ebe0802feb9856e4134466122601a3cbbf84eda72dd92fea"
-  },
-  {
-    "path": "server/test_push.py",
-    "bytes": 5759,
-    "sha256": "40367ea557598f989e161bd9758f4b748008dee34fb1827725fe925c585bbc5d"
+    "bytes": 5518,
+    "sha256": "a158255373469f240a63fe323fd19e66f60e5a68e83d485810fc898c93c74956"
   },
   {
     "path": "server/test_push_sw.js",
     "bytes": 1340,
     "sha256": "20ced9178ddb7364318fe9ea81d138e14d1164b9bd160e94f993ecd0ec703807"
+  },
+  {
+    "path": "server/test_push.py",
+    "bytes": 5759,
+    "sha256": "40367ea557598f989e161bd9758f4b748008dee34fb1827725fe925c585bbc5d"
   },
   {
     "path": "server/test_pwa_client.js",
@@ -265,64 +280,9 @@
     "sha256": "ef00ca8f333ec48c180bf07f434b521ba1a34e43dbfca8c4597c7d604c92134a"
   },
   {
-    "path": "windows/RemoteCommand.cs",
-    "bytes": 913,
-    "sha256": "79866e0f01a9e889904f83e2cf0dfdffcfe1948f805e3c467fdf69a8eb4437bf"
-  },
-  {
-    "path": "windows/Setup.cs",
-    "bytes": 17090,
-    "sha256": "b4d973bbd15ea17f2c27f56ed53e28401d92d8fa31a0825c64eae1c6dd1c478d"
-  },
-  {
-    "path": "windows/SetupLauncher.c",
-    "bytes": 11739,
-    "sha256": "610f26e313047cd652659fc3aee11466f64ff8e86544d8e50d7eb05a14361bc8"
-  },
-  {
-    "path": "windows/StartupDiagnostics.cs",
-    "bytes": 3475,
-    "sha256": "91c7c5a379d63be5d97e36d4152bfef22323eb612e0e1ba31446d477816ccbf2"
-  },
-  {
-    "path": "windows/StudioEngine.cs",
-    "bytes": 43319,
-    "sha256": "ec7209368c0b5a78c7513ec5dcb5a9f8a9faa5538a9e9e38f6272f4d2e1e8c5e"
-  },
-  {
-    "path": "windows/StudioForm.cs",
-    "bytes": 41328,
-    "sha256": "41b179c2ef7a5cdfd80b299a2276090efde1864c43397c0ef58c2aff3522f1be"
-  },
-  {
-    "path": "windows/StudioLogs.cs",
-    "bytes": 8003,
-    "sha256": "24767a5023e0012f37dd60fdf873c6391efb7dc3b67f216ee6080bef7a899911"
-  },
-  {
-    "path": "windows/TestCapture.cs",
-    "bytes": 1960,
-    "sha256": "410f28c284b20f643761c0e17ba06426ad648eaa0d6ad62f33a53b4efd8bee2b"
-  },
-  {
-    "path": "windows/TestLogs.cs",
-    "bytes": 2934,
-    "sha256": "80cdaeadf88c488f010b85dec500383232f3172f37d06c8a3b36a51a842eb61a"
-  },
-  {
-    "path": "windows/TestRemote.cs",
-    "bytes": 1462,
-    "sha256": "ea42a02306ecb4694e3361605fdaab8f4263066884a0389ef900874deb7ee7f6"
-  },
-  {
-    "path": "windows/TestStartup.cs",
-    "bytes": 3483,
-    "sha256": "b524b8a2a7a3289a065181e82a50ee4178668a8125c54bb8e64785c7eb2b79bf"
-  },
-  {
-    "path": "windows/Updates.cs",
-    "bytes": 4468,
-    "sha256": "27f27fd1d76c40158900909473c170f0c203475639e67af79ee3f01bf3ffe421"
+    "path": "WINDOWS-UPDATE-PLAN.md",
+    "bytes": 5847,
+    "sha256": "8b2afe6a5cf9f66c69c00aea24ab5f67aaea7c8ffde6cd42d51b02c61584c1b2"
   },
   {
     "path": "windows/app.manifest",
@@ -341,8 +301,18 @@
   },
   {
     "path": "windows/build.ps1",
-    "bytes": 8689,
-    "sha256": "daa9bff6538bd10edde5da9c240a447f1991705b0ee4bb09f12fb87ef5e45b1d"
+    "bytes": 9283,
+    "sha256": "c1568c9be795f9b62e49098a90d36028ca5f74dbfd69043fc553f05531f6eaae"
+  },
+  {
+    "path": "windows/check_translations.py",
+    "bytes": 953,
+    "sha256": "77497ab36966a7abb90f5e702af186280ed2ea5d45899cb3e541c388f554d815"
+  },
+  {
+    "path": "windows/I18n.cs",
+    "bytes": 4531,
+    "sha256": "6a9fb2312f3a4117942c34bdedc7f85ad7bc9349cacf3e39bb8ad9c0124a19fa"
   },
   {
     "path": "windows/mediamtx.yml",
@@ -350,8 +320,118 @@
     "sha256": "aa2db6cad3df11b2b02140ebba06a39c7bc2ae1a30c39091f303ee1302dfbe2b"
   },
   {
+    "path": "windows/ObsControl.cs",
+    "bytes": 6834,
+    "sha256": "eed2c87623a3d69e67cdb238910c20d28e8654ddf8d262d5777f2e8ad76b7314"
+  },
+  {
+    "path": "windows/RemoteCommand.cs",
+    "bytes": 939,
+    "sha256": "b95563af941d2315dccc5090b9eecfb1e7778057abf22298d35f02863320f09b"
+  },
+  {
+    "path": "windows/Settings.cs",
+    "bytes": 5974,
+    "sha256": "634b8aa8fbff58bf31c84d388e69f48ab6a4dcaf9f606b86747d6fa762b4ec07"
+  },
+  {
+    "path": "windows/Setup.cs",
+    "bytes": 18760,
+    "sha256": "697f7ee0869779975cf1b0e1d3f2f1a08493c88decc6dd951b46f5dd76ce999e"
+  },
+  {
+    "path": "windows/SetupLauncher.c",
+    "bytes": 15135,
+    "sha256": "050477ddeec17e7494057f76cc2fd341a6d78dea4b0f19494f5fc84eb0902147"
+  },
+  {
+    "path": "windows/StartupDiagnostics.cs",
+    "bytes": 3572,
+    "sha256": "497c8d173d52adfb394daeb7b9a4f90edb25a79509b74a36ea8fa1d008420226"
+  },
+  {
+    "path": "windows/StudioEngine.cs",
+    "bytes": 44240,
+    "sha256": "6b85540859cf27b3d9e8a33511cba419a5af04a47fcfbc9ce3525a240d7a94dd"
+  },
+  {
+    "path": "windows/StudioForm.cs",
+    "bytes": 53721,
+    "sha256": "ca7ee3b5f4decdc593b585784fda2ca1da0b612d610259db598a031f205d8d4b"
+  },
+  {
+    "path": "windows/StudioLogs.cs",
+    "bytes": 8435,
+    "sha256": "da793010e251bab36cd9b2bd9b46d57aaae8b40af80ee17d767aa64f32855c51"
+  },
+  {
+    "path": "windows/test_capture_modes.py",
+    "bytes": 3059,
+    "sha256": "c8c6e29814895363a286e92d516c16e27be96806e716740d46d4dd104b5ed26c"
+  },
+  {
     "path": "windows/test_launcher.py",
     "bytes": 3145,
     "sha256": "630f382a9d09643ab9a96d9efa5cf67a818106b5bfe0e423dddacb75b771734c"
+  },
+  {
+    "path": "windows/test_obs_fixture.py",
+    "bytes": 3583,
+    "sha256": "f8070de77801c3f1a31129ab360210cedec897b18083a871283056cac2df8a2b"
+  },
+  {
+    "path": "windows/test_remote_obs.py",
+    "bytes": 2278,
+    "sha256": "a945db8d6b466018e58f0bba5d6560d74594f171b751b714f92e18e14f20986a"
+  },
+  {
+    "path": "windows/test_update_download.py",
+    "bytes": 1906,
+    "sha256": "b79412b760fb157182750578ddb54a1a485e53975e13fa7ef5cf400613e6a3fb"
+  },
+  {
+    "path": "windows/TestCapture.cs",
+    "bytes": 2337,
+    "sha256": "20e13ca1930d89f3a3f26689e374b199660c1f72eb718e64609d5dc3a9a99827"
+  },
+  {
+    "path": "windows/TestFeatures.cs",
+    "bytes": 5982,
+    "sha256": "704dd9a5e3be3d3a1fd8defe60e7c11a0e1d23011f9e8f657a0cd9ed7e73d7d6"
+  },
+  {
+    "path": "windows/TestLogs.cs",
+    "bytes": 2934,
+    "sha256": "80cdaeadf88c488f010b85dec500383232f3172f37d06c8a3b36a51a842eb61a"
+  },
+  {
+    "path": "windows/TestRemote.cs",
+    "bytes": 1462,
+    "sha256": "ea42a02306ecb4694e3361605fdaab8f4263066884a0389ef900874deb7ee7f6"
+  },
+  {
+    "path": "windows/TestRemoteObs.cs",
+    "bytes": 2109,
+    "sha256": "32af29c312e29857f3ec8376f06ae540d95f78cd4307a5fd9c4cea7bce8f2d72"
+  },
+  {
+    "path": "windows/TestStartup.cs",
+    "bytes": 5193,
+    "sha256": "0cf3dcb9bff496b30dd3940f33fcafbb8b4f9971fb92c947a2dc0f85c69fdf70"
+  },
+  {
+    "path": "windows/Translations.json",
+    "bytes": 35263,
+    "sha256": "336a5188abebf851e7c70c98066df208205e9953f8b04b3d974d204f6d927944"
+  },
+  {
+    "path": "windows/UpdatePublicKey.xml",
+    "bytes": 583,
+    "sha256": "823a1b6218d0b472d7bc370120ecd5880085d0667309d5bdfebb52b37a9ecd2d"
+  },
+  {
+    "path": "windows/Updates.cs",
+    "bytes": 11293,
+    "sha256": "2db1c06c9fe29698270e4c1d32ad290bf5e8bf0009bc7949b889c8f4e999a151"
   }
 ]

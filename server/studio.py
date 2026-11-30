@@ -22,8 +22,8 @@ from transport import continue_transport
 from traffic import TrafficMeter
 
 
-LEVELS = {"720": (1280, 720, 2800), "480": (854, 480, 1200), "360": (640, 360, 550)}
-MEDIA = re.compile(r"(?:master|720|480|360|radio)(?:-d[0-9]+)?\.m3u8|(?:720|480|360|radio)-[0-9]+\.ts")
+LEVELS = {"1080": (1920, 1080, 5000), "720": (1280, 720, 2800), "480": (854, 480, 1200), "360": (640, 360, 550)}
+MEDIA = re.compile(r"(?:master|1080|720|480|360|radio)(?:-d[0-9]+)?\.m3u8|(?:1080|720|480|360|radio)-[0-9]+\.ts")
 TRACKS = ("audio", "video")
 DURATIONS = (2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30)
 
@@ -182,8 +182,9 @@ class Origin:
         self.target_duration = max(row[2] for row in rows) if rows else 5
         master = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-INDEPENDENT-SEGMENTS\n"
         for name, (width, height, rate) in LEVELS.items():
+            codec = "avc1.640029" if height > 720 else "avc1.64001F"
             master += (f'#EXT-X-STREAM-INF:BANDWIDTH={(rate+180)*1200},'
-                       f'RESOLUTION={width}x{height},CODECS="avc1.64001F,mp4a.40.2"\n{name}-d{self.target_duration}.m3u8\n')
+                       f'RESOLUTION={width}x{height},CODECS="{codec},mp4a.40.2"\n{name}-d{self.target_duration}.m3u8\n')
         atomic(self.media / "master.m3u8", master.encode())
         for name in (*LEVELS, "radio"):
             lines = ["#EXTM3U", "#EXT-X-VERSION:3", f"#EXT-X-TARGETDURATION:{self.target_duration}",
@@ -296,10 +297,10 @@ class Origin:
                       f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration={seconds}")
                 self.run_ffmpeg([*video, "-i", str(tmp / "radio.ts"), "-map", "0:v:0", "-map", "1:a:0",
                                  "-filter_threads", "1", "-vf", vf, "-t", seconds, "-c:v", "libx264",
-                                 "-threads", "2", "-preset", "veryfast", "-profile:v", "high", "-level", "3.1",
+                                 "-threads", "2", "-preset", "veryfast", "-profile:v", "high", "-level", "4.1" if height > 720 else "3.1",
                                  "-pix_fmt", "yuv420p", "-g", "50", "-bf", "0", "-b:v", f"{rate}k", "-maxrate", f"{rate}k",
                                  "-bufsize", f"{rate*2}k", "-c:a", "copy", *mux, str(tmp / f"{name}.ts")])
-            with ThreadPoolExecutor(max_workers=3) as workers:
+            with ThreadPoolExecutor(max_workers=4) as workers:
                 list(workers.map(variant, LEVELS.items()))
             if "video" in inputs:
                 with suppress(subprocess.SubprocessError, OSError):
@@ -471,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
             except (OSError, ValueError, KeyError):
                 return self.json(503, {"error": "Release unavailable"})
         if path.startswith("/media/") and MEDIA.fullmatch(path[7:]):
-            variation = re.fullmatch(r"(720|480|360|radio)-d([0-9]+)\.m3u8", path[7:])
+            variation = re.fullmatch(r"(1080|720|480|360|radio)-d([0-9]+)\.m3u8", path[7:])
             if variation and int(variation[2]) != origin.target_duration:
                 self.send_response(302)
                 self.send_header("Location", f"{variation[1]}-d{origin.target_duration}.m3u8")
