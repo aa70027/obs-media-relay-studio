@@ -31,8 +31,8 @@
   },
   {
     "path": "docs/WINDOWS-1.2.1.md",
-    "bytes": 3023,
-    "sha256": "1d9cb301bf48cfeb8a0776e68871c5f943278dd641e30feb16234a0205e06bd1"
+    "bytes": 3435,
+    "sha256": "d8c73b8cd5d83de6090325f72172da2466dda9c231b3bab221a616c9576cd33b"
   },
   {
     "path": "IMPORT-NOTES.json",
@@ -291,8 +291,8 @@
   },
   {
     "path": "WINDOWS-UPDATE-PLAN.md",
-    "bytes": 6407,
-    "sha256": "7c017bc2ccc5b119dbf6ff48a49b729ce54602e423d79edcc36f26c6f5b01b65"
+    "bytes": 6538,
+    "sha256": "c004f2c4e21b1233352b7aabf3c3cdf8f884a2e6007a101aa3cef972b19c2cbc"
   },
   {
     "path": "windows/app.manifest",

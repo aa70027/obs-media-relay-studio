@@ -17,3 +17,5 @@ Video quality settings now include **Automatic up to 1080p**. It starts at 1080p
 ## Validation
 
 The build now gates signing on adaptive-quality regression checks: configuration round-trip; 1080p initial profile and encoder arguments; congestion down to 360p; recovery to 1080p with an upper bound; audio-priority reduction and queue/headroom restrictions; the existing 720p ceiling; unchanged/fixed-mode preservation; and English/Arabic labels. Existing trilingual startup, icon and native-installer integrity checks remain required.
+
+Published as [v1.2.1](https://github.com/aa70027/obs-media-relay-studio/releases/tag/v1.2.1) after the [signed-release workflow](https://github.com/aa70027/obs-media-relay-studio/actions/runs/46507340424) passed. Installer SHA-256: `bc11207a4b38e41955483882a8a3d2a955aa1f0838681c566790ecc49f4c96ce` (70,433,280 bytes). Existing selections are preserved; select the new automatic mode explicitly after updating.
