@@ -66,7 +66,7 @@ namespace Zrmm
             if (!ManageReceiver && (!Uri.TryCreate(IngestUrl, UriKind.Absolute, out uri) ||
                 (uri.Scheme != "rtmp" && uri.Scheme != "rtsp" && uri.Scheme != "srt")))
                 throw new InvalidOperationException(I18n.T("آدرس ورودی تصویر معتبر نیست."));
-            if (Array.IndexOf(new[] {"Auto", "360p", "480p", "720p", "1080p", "Original"}, VideoQuality) < 0 ||
+            if (Array.IndexOf(new[] {"Auto", "Auto1080", "360p", "480p", "720p", "1080p", "Original"}, VideoQuality) < 0 ||
                 Array.IndexOf(new[] {"Auto", "GitHub", "Server"}, UpdateSource) < 0 ||
                 Array.IndexOf(new[] {"fa", "en", "ar"}, Language) < 0)
                 throw new InvalidOperationException(I18n.T("گزینهٔ تنظیمات معتبر نیست."));

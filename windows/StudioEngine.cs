@@ -78,6 +78,8 @@ namespace Zrmm
         public int AudioKbps { get { return audioKbps; } }
         public int ResponseMs { get { return responseMs; } }
         public string Quality { get { return Settings.VideoQuality == "Original" ? I18n.T("بدون تغییر") : QualityNames[quality]; } }
+        private bool AdaptiveQuality { get { return Settings.VideoQuality == "Auto" || Settings.VideoQuality == "Auto1080"; } }
+        private int AutomaticCeiling { get { return Settings.VideoQuality == "Auto1080" ? 3 : 2; } }
         public string Encoder { get { return selectedEncoder; } }
         public Settings Settings;
 
@@ -249,8 +251,7 @@ namespace Zrmm
             if (Settings.VideoQuality != "Original" && selectedEncoder != "libx264" && !available.Contains(selectedEncoder))
                 throw new InvalidOperationException(I18n.T("انکودر انتخابی در این سیستم قابل استفاده نیست."));
             Settings.Validate();
-            quality = Settings.VideoQuality == "Auto" || Settings.VideoQuality == "Original" ? 2 : Array.IndexOf(QualityNames, Settings.VideoQuality);
-            QualityReason = Settings.VideoQuality == "Original" ? I18n.T("ارسال مستقیم ویدئوی فشردهٔ OBS؛ بدون تغییر بیت‌ریت و ابعاد") : Settings.VideoQuality == "Auto" ? I18n.T("کیفیت آغازین؛ تنظیم خودکار متناسب با سرعت ارسال") : I18n.T("کیفیت ثابت انتخاب‌شده");
+            ResetQuality();
             congestionCount = recoveryCount = networkKbps = audioKbps = responseMs = 0;
             holdVideo = false;
             Paused = false;
@@ -582,8 +583,15 @@ namespace Zrmm
             }
         }
 
+        private void ResetQuality()
+        {
+            quality = AdaptiveQuality ? AutomaticCeiling : Settings.VideoQuality == "Original" ? 2 : Array.IndexOf(QualityNames, Settings.VideoQuality);
+            QualityReason = Settings.VideoQuality == "Original" ? I18n.T("ارسال مستقیم ویدئوی فشردهٔ OBS؛ بدون تغییر بیت‌ریت و ابعاد") : AdaptiveQuality ? I18n.T("کیفیت آغازین؛ تنظیم خودکار متناسب با سرعت ارسال") : I18n.T("کیفیت ثابت انتخاب‌شده");
+        }
+
         private void Adapt(bool slow)
         {
+            if (!AdaptiveQuality) return;
             if (slow)
             {
                 recoveryCount = 0;
@@ -592,7 +600,7 @@ namespace Zrmm
             else
             {
                 congestionCount = 0;
-                if (quality < 2 && networkKbps > (VideoRates[quality + 1] + 128) * 1.35 &&
+                if (quality < AutomaticCeiling && networkKbps > (VideoRates[quality + 1] + 128) * 1.35 &&
                     Video.Pending <= 1 && Audio.Pending <= 1 && ++recoveryCount >= 5)
                 { ChangeQuality(quality + 1, I18n.T("پایداری ارتباط و افزایش ظرفیت ارسال")); recoveryCount = 0; }
             }
@@ -600,7 +608,7 @@ namespace Zrmm
 
         private void ChangeQuality(int value, string reason)
         {
-            if (Settings.VideoQuality != "Auto" || quality == value) return;
+            if (!AdaptiveQuality || quality == value) return;
             quality = value;
             QualityReason = reason;
             Log(I18n.T("کیفیت تصویر به ") + Quality + I18n.T(" تغییر کرد؛ ") + reason, "info", "quality");

@@ -247,8 +247,8 @@ namespace Zrmm
             language = Choice(new[] {"fa", "en", "ar"}, settings.Language);
             language.Format += (s, e) => e.Value = Convert.ToString(e.ListItem) == "fa" ? I18n.T("فارسی") : Convert.ToString(e.ListItem) == "ar" ? I18n.T("العربية") : "English";
             Row(fields, I18n.T("زبان برنامه"), language);
-            qualityMode = Choice(new[] {"Auto", "360p", "480p", "720p", "1080p", "Original"}, settings.VideoQuality);
-            qualityMode.Format += (s, e) => e.Value = Convert.ToString(e.ListItem) == "Original" ? I18n.T("بدون تغییر") : Convert.ToString(e.ListItem) == "Auto" ? I18n.T("خودکار تا 720p") : e.ListItem;
+            qualityMode = Choice(new[] {"Auto", "Auto1080", "360p", "480p", "720p", "1080p", "Original"}, settings.VideoQuality);
+            qualityMode.Format += (s, e) => e.Value = Convert.ToString(e.ListItem) == "Original" ? I18n.T("بدون تغییر") : Convert.ToString(e.ListItem) == "Auto1080" ? I18n.T("خودکار تا 1080p") : Convert.ToString(e.ListItem) == "Auto" ? I18n.T("خودکار تا 720p") : e.ListItem;
             Row(fields, I18n.T("کیفیت تصویر"), qualityMode);
             Row(fields, I18n.T("راهنمای کیفیت"), LabelOf(I18n.T("بدون تغییر: حفظ ویدئوی فشردهٔ OBS. فاصلهٔ فریم کلیدی OBS را ۱ ثانیه بگذارید. سایر کیفیت‌ها ثابت‌اند؛ Auto کیفیت را تطبیق می‌دهد."), 9, false), 64);
             notifications = new CheckBox {Text = I18n.T("نمایش اعلان‌های ویندوز"), Checked = settings.Notifications, AutoSize = true};

@@ -1,5 +1,7 @@
 # OBS Media Relay Studio
 
+Latest Windows update: [1.2.1 — Automatic up to 1080p](docs/WINDOWS-1.2.1.md). در تنظیمات تصویر، گزینهٔ «خودکار تا 1080p» اضافه شد. أُضيف خيار «تلقائي حتى 1080p».
+
 [فارسی](#فارسی) · [English](#english) · [العربية](#العربية)
 
 **OBS → Windows relay → server → HLS video / internet radio**

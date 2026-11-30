@@ -72,7 +72,7 @@ internal static class TestFeatures
             {
                 settings.UpdateSource = "Server"; settings.Server = args[2] + "good/";
                 var online = Updates.Latest(settings).GetAwaiter().GetResult();
-                Check(online.version == "1.2.0" && Updates.Check(settings).GetAwaiter().GetResult() == null, "online release and installed-version comparison");
+                Check(online.version == release.version && Updates.Check(settings).GetAwaiter().GetResult() == null, "online release and installed-version comparison");
                 string installer = Updates.Download(online).GetAwaiter().GetResult();
                 long length = new FileInfo(installer).Length;
                 Check(length > 1000000, "real signed installer downloaded and verified");

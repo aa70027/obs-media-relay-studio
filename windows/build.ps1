@@ -80,6 +80,22 @@ $startupTest = Join-Path $build 'test-startup.exe'
 if ($LASTEXITCODE -ne 0) { throw 'Startup regression test build failed' }
 & $startupTest $managedInstaller $app
 if ($LASTEXITCODE -ne 0) { throw 'Installer/application startup regression test failed; release was not signed' }
+$adaptiveTest = Join-Path $build 'test-adaptive.exe'
+& $csc /nologo /codepage:65001 /target:exe /platform:x64 "/out:$adaptiveTest" "/resource:$translations,Translations.json" `
+    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.Security.dll `
+    (Join-Path $PSScriptRoot 'TestAdaptiveQuality.cs') (Join-Path $PSScriptRoot 'StudioEngine.cs') `
+    (Join-Path $PSScriptRoot 'Settings.cs') (Join-Path $PSScriptRoot 'I18n.cs') `
+    (Join-Path $PSScriptRoot 'StudioLogs.cs') (Join-Path $PSScriptRoot 'RemoteCommand.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Adaptive quality regression build failed' }
+$previousTestData = $env:ZRMM_STUDIO_DATA
+try {
+    $env:ZRMM_STUDIO_DATA = Join-Path $build ('adaptive-test-' + [Guid]::NewGuid().ToString('N'))
+    & $adaptiveTest
+    if ($LASTEXITCODE -ne 0) { throw 'Adaptive quality regression failed; release was not signed' }
+} finally {
+    if ($null -eq $previousTestData) { Remove-Item Env:ZRMM_STUDIO_DATA -ErrorAction SilentlyContinue }
+    else { $env:ZRMM_STUDIO_DATA = $previousTestData }
+}
 $innerHash = [Security.Cryptography.SHA256]::Create()
 try { $innerDigest = $innerHash.ComputeHash([IO.File]::ReadAllBytes($managedInstaller)) } finally { $innerHash.Dispose() }
 $digestBytes = ($innerDigest | ForEach-Object { '0x{0:x2}' -f $_ }) -join ','

@@ -70,6 +70,9 @@ internal static class TestStartup
                 {
                     CreateChildren(window);
                     if (window.RightToLeftLayout != (language != "en")) throw new Exception("Wrong application direction: " + language);
+                    var quality = (ComboBox)window.GetType().GetField("qualityMode", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window);
+                    if (!quality.Items.Contains("Auto1080") || quality.GetItemText("Auto1080") == "Auto1080")
+                        throw new Exception("Missing or untranslated Auto1080 option: " + language);
                     using (var image = new Bitmap(window.Width, window.Height))
                     {
                         window.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
