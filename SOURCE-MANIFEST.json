@@ -31,8 +31,8 @@
   },
   {
     "path": "WINDOWS-UPDATE-PLAN.md",
-    "bytes": 8940,
-    "sha256": "48d827af6291e5b26c2fbb1926b3833d50b63fe7e738c979ed55f9bb04eb66ef"
+    "bytes": 9462,
+    "sha256": "f6839fb20ec52acb29f9ad0b2c09d16b9f3fad20f22577350980ff23d7756b66"
   },
   {
     "path": "docs/ORIGINAL-ZRMM-README.fa.md",
@@ -56,8 +56,8 @@
   },
   {
     "path": "docs/WINDOWS-1.3.1.md",
-    "bytes": 11372,
-    "sha256": "b1b84db94763d46917486a5d6bb235977420aa8c651eeea367cb3fcfe34e3e84"
+    "bytes": 11800,
+    "sha256": "e2208e71bb493b8576db85a45ed11243895848f9973b54fbe543c44381d576d2"
   },
   {
     "path": "docs/validation/windows-1.3.1-live.json",

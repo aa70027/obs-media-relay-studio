@@ -1,5 +1,7 @@
 # ZRMM Studio 1.3.1 — Installation and live OBS input
 
+Published 2026-12-04: [GitHub release](https://github.com/aa70027/obs-media-relay-studio/releases/tag/v1.3.1) and the administrator-only monitoring download on zrmm.ir. The 70,461,440-byte installer has SHA-256 `33c9f5132c60a68bff601a7b698991f42c37737a4c2f9b8ee30fa3525f00f35c`. The GitHub asset digest and a complete authenticated website download match the signed package; unauthenticated installer access remains blocked.
+
 ## فارسی
 
 - مسیر نصب در نصب‌کننده قابل ویرایش و انتخاب با دکمهٔ انتخاب پوشه است. مسیر انتخابی برای آپدیت‌های بعدی و حذف نصب در اطلاعات نصب ویندوز حفظ می‌شود. پوشهٔ خالی یا محل نصب قبلی برنامه انتخاب کنید؛ ریشهٔ درایو و پوشهٔ داده‌های برنامه پذیرفته نمی‌شود.
