@@ -1,5 +1,7 @@
 # ZRMM Studio 1.3.0 — Broadcast workspace
 
+Published 2026-12-04: [GitHub release](https://github.com/aa70027/obs-media-relay-studio/releases/tag/v1.3.0) and the existing administrator-only monitoring download on zrmm.ir. The 70,453,248-byte installer has SHA-256 `5daf1256608240b4f9e541d09ca73f332995ada8b144a22d0b9d129bb87288b7`. GitHub asset digest and a complete authenticated website download match the signed local package; unauthenticated installer access remains blocked. No server service restart or buffer change was needed.
+
 ## فارسی
 
 این نسخه رابط برنامه را بازطراحی می‌کند: داشبورد با شش کارت وضعیت، پیش‌نمایش، جزئیات مستقل صدا و تصویر و رویدادهای اخیر؛ تنظیمات در هفت بخش کنار صفحه و دکمه‌های ثابت ذخیره و آزمایش در پایین صفحه. زبان‌های فارسی، انگلیسی و عربی، تمام‌صفحه، تغییر اندازه، آیکون کنار ساعت و اعلان خطا حفظ شده‌اند.

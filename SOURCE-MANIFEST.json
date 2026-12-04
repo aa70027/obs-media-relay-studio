@@ -31,8 +31,8 @@
   },
   {
     "path": "WINDOWS-UPDATE-PLAN.md",
-    "bytes": 7794,
-    "sha256": "5c5ffb1586c8666d1e29a75cbd9f2d0bda32f7b7bc4903e1884fed1669b2ffd7"
+    "bytes": 8074,
+    "sha256": "4457c09c172b68fffcb1187d33087f2bddf1da95da905c2b17a115348dbbfc48"
   },
   {
     "path": "docs/ORIGINAL-ZRMM-README.fa.md",
@@ -51,8 +51,8 @@
   },
   {
     "path": "docs/WINDOWS-1.3.0.md",
-    "bytes": 9238,
-    "sha256": "353cdc89e7854849737c3def442d02c0c755b955d60ca1858555f8f476a6d5fa"
+    "bytes": 9730,
+    "sha256": "d7dac2ab7a32aef9329114a479c3e17615be4ebd53e0859f4fd2bde516e72404"
   },
   {
     "path": "server/bridge-site.py",
