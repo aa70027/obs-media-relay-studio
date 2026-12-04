@@ -1,5 +1,7 @@
 # ZRMM Studio 1.3.2 — Real media timing and log management
 
+Published 2026-12-05: [GitHub release](https://github.com/aa70027/obs-media-relay-studio/releases/tag/v1.3.2) and the administrator-only monitoring download on zrmm.ir. The 110,353,408-byte installer has SHA-256 `dbba26bfa91c75af5d36a5f6314f5b36ee20de8e74f1fc7d2f59be9eb7e65255`. The GitHub asset digest and a complete authenticated website download match. The new sender was installed and the origin deployed; the configured buffer remains 120 seconds.
+
 ## فارسی
 
 - OBS بسته، هنگام اجرای فرستنده به‌صورت پس‌زمینه و کنار ساعت اجرا می‌شود. نمونهٔ باز دوباره اجرا نمی‌شود. در تنظیمات «دریافت از OBS»، اجرای خودکار را می‌توان خاموش کرد یا مسیر نصب سفارشی `obs64.exe` را وارد کرد. این قابلیت به فعال‌بودن WebSocket وابسته نیست. گزینهٔ رسمی `--minimize-to-tray` با پوشهٔ کاری خود OBS استفاده می‌شود؛ [مستندات OBS](https://obsproject.com/kb/launch-parameters).
@@ -33,3 +35,5 @@ Direct rendition encoding, bounded CPU-scaled decoding/filter threads and parall
 - Windows logs: 2000 events / 500 errors, redaction, durable acknowledgments, clear-and-restart and migration from the old layout without losing pending errors.
 - Real RTMP capture: unchanged mode retains identical decoded frames; 1080p capture and upload acknowledge both tracks; preview works before sending.
 - Real FFmpeg origin tests on Windows and the production Linux host: 4/6-second video with 6/4-second audio, correct picture switch inside an output slot, retained tails, fixed five-second outputs, continuous AAC/video packet timing during freeze, recovery and partial late-file seeking. HTTP validation tests cover the duration boundary, NaN and infinity. Old fixed-slot senders pass the existing origin tests.
+
+The final steady live phase lasted over six minutes: 81 audio segments totaling 404.971 seconds and 81 video segments totaling 406 seconds were acknowledged with no interval gaps or newly reported errors. Accepted video durations ranged from 4 to 6.44 seconds. A full 300-second public HTTPS HLS interval was decoded without errors or unexpected discontinuities; audio packet steps were 0.021333–0.021334 seconds and video steps 0.04 seconds. Audio was non-silent. The browser played 1920×1080 with sound enabled for more than two minutes. OBS launched automatically from a closed state; start and stop web commands completed. Test sending was stopped afterwards and OBS remains running in the background. [Sanitized results](validation/windows-1.3.2-live.json).
