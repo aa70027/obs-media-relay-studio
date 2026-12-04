@@ -48,7 +48,7 @@ $translations = Join-Path $PSScriptRoot 'Translations.json'
     /r:System.Security.dll (Join-Path $PSScriptRoot 'StudioForm.cs') (Join-Path $PSScriptRoot 'StudioEngine.cs') `
     (Join-Path $PSScriptRoot 'Updates.cs') (Join-Path $PSScriptRoot 'StudioLogs.cs') (Join-Path $PSScriptRoot 'RemoteCommand.cs') `
     (Join-Path $PSScriptRoot 'StartupDiagnostics.cs') (Join-Path $PSScriptRoot 'I18n.cs') `
-    (Join-Path $PSScriptRoot 'Settings.cs') (Join-Path $PSScriptRoot 'ObsControl.cs') $versionFile
+    (Join-Path $PSScriptRoot 'Settings.cs') (Join-Path $PSScriptRoot 'ObsControl.cs') (Join-Path $PSScriptRoot 'StudioLayout.cs') $versionFile
 if ($LASTEXITCODE -ne 0) { throw 'Windows application build failed' }
 $runtimeConfig = '<?xml version="1.0"?><configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8"/></startup></configuration>'
 [IO.File]::WriteAllText($app + '.config', $runtimeConfig)

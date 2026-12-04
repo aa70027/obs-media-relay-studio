@@ -1,6 +1,6 @@
 # OBS Media Relay Studio
 
-Latest Windows update: [1.2.1 — Automatic up to 1080p](docs/WINDOWS-1.2.1.md). در تنظیمات تصویر، گزینهٔ «خودکار تا 1080p» اضافه شد. أُضيف خيار «تلقائي حتى 1080p».
+Latest Windows update: [1.3.0 — redesigned broadcast workspace](docs/WINDOWS-1.3.0.md). رابط جدید، وضعیت مستقل کانال‌ها و WebSocket اختیاری. واجهة جديدة وحالات مستقلة وتحكم WebSocket اختياري.
 
 [فارسی](#فارسی) · [English](#english) · [العربية](#العربية)
 
@@ -48,7 +48,7 @@ OBS از طریق RTMP به **MediaMTX روی همان رایانه** متصل �
 1. راهنمای [نسخهٔ ۱.۲.۰](docs/WINDOWS-1.2.0.md) را بخوانید و نصب‌کنندهٔ امضاشده را از [Releases](https://github.com/aa70027/obs-media-relay-studio/releases/latest) دریافت کنید؛ ساخت از سورس نیز در [Build and deployment](#build-and-deployment) توضیح داده شده است.
 2. پس از آماده‌سازی سایت، آدرس سرویس و کلید فرستنده را در برنامهٔ ویندوز وارد کنید.
 3. در OBS مسیر `Settings → Stream → Custom`، مقدار Server را `rtmp://127.0.0.1:1935/program` قرار دهید و Stream Key را خالی بگذارید.
-4. WebSocket نسخهٔ ۵ را در OBS فعال و اطلاعات اتصال را در برنامه وارد کنید؛ سپس شروع پخش را بزنید تا استریم OBS نیز روشن شود.
+4. استریم OBS را دستی روشن کنید؛ در صورت تمایل برای کنترل خودکار، WebSocket نسخهٔ ۵ را در OBS و بخش «کنترل اختیاری OBS» برنامه فعال و اطلاعات اتصال را وارد کنید. خطای کنترل OBS مانع ارسال ورودی‌های موجود نیست.
 5. صف، بافر و خروجی واقعی مرورگر/VLC را بررسی کنید. برای ورودی صوتی مستقل، هم‌زمانی را با رویدادی مانند دست‌زدن تنظیم کنید.
 
 جزئیات سایت و راهنمای قبلی در [راهنمای اصلی فارسی](docs/ORIGINAL-ZRMM-README.fa.md) حفظ شده است.
@@ -93,7 +93,7 @@ The server installer **extends an existing ZRMM PHP website and its login/admin 
 1. Read the [1.2.0 setup guide](docs/WINDOWS-1.2.0.md) and download the signed installer from [Releases](https://github.com/aa70027/obs-media-relay-studio/releases/latest), or follow [Build and deployment](#build-and-deployment) to build from source.
 2. Prepare the host site, then configure the Windows sender's server URL and sender key.
 3. In OBS, use `Settings → Stream → Custom`, set Server to `rtmp://127.0.0.1:1935/program` and leave Stream Key empty.
-4. Open the sender, start streaming in OBS, run the connection/input test, then start transmission in the sender.
+4. Open the sender, start streaming in OBS manually, run the connection/input test, then start transmission. Optionally enable OBS WebSocket v5 control in both OBS and the sender; control failures do not block available media uploads.
 5. Check queues, buffering and actual browser/VLC playback. Calibrate an independent audio input against a visible/audible event when necessary.
 
 The original site-specific instructions remain in the [original Persian guide](docs/ORIGINAL-ZRMM-README.fa.md).
@@ -138,7 +138,7 @@ The original site-specific instructions remain in the [original Persian guide](d
 1. اقرأ [Build and deployment](#build-and-deployment)؛ لا يتضمن مستودع السورس هذا مثبّتات جاهزة.
 2. جهّز الموقع ثم أدخل عنوان الخدمة ومفتاح الإرسال في برنامج Windows.
 3. في OBS اختر `Settings → Stream → Custom`، واضبط Server على `rtmp://127.0.0.1:1935/program` واترك Stream Key فارغاً.
-4. افتح المرسل، وابدأ البث في OBS، ونفّذ اختبار الاتصال والإدخال، ثم ابدأ الإرسال في البرنامج.
+4. افتح المرسل، وابدأ البث في OBS يدوياً، ونفّذ اختبار الاتصال والإدخال، ثم ابدأ الإرسال. يمكن تفعيل التحكم الاختياري عبر WebSocket v5؛ فشله لا يمنع رفع الوسائط المتاحة.
 5. راقب الطوابير والتأخير والمشاهدة الفعلية في المتصفح أو VLC. اضبط تزامن الصوت المستقل بحدث مرئي ومسموع عند الحاجة.
 
 حُفظت التعليمات التشغيلية السابقة في [الدليل الفارسي الأصلي](docs/ORIGINAL-ZRMM-README.fa.md).

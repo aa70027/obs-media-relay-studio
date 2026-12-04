@@ -16,6 +16,7 @@ namespace Zrmm
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
         public volatile bool Connected, Streaming, Reconnecting;
         public volatile string Error;
+        public volatile string Stage = "idle";
         private bool disposed;
 
         private static string Hash(string value)
@@ -36,6 +37,12 @@ namespace Zrmm
                 do
                 {
                     part = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), token).ConfigureAwait(false);
+                    if (part.MessageType == WebSocketMessageType.Close)
+                    {
+                        int code = part.CloseStatus.HasValue ? (int)part.CloseStatus.Value : 0;
+                        if (code == 4009) throw new IOException(I18n.T("رمز WebSocket در OBS و برنامه یکسان نیست.") + " (4009)");
+                        throw new IOException(I18n.T("OBS اتصال کنترلی را بست؛ کد ") + code);
+                    }
                     if (part.MessageType != WebSocketMessageType.Text || output.Length + part.Count > 65536)
                         throw new InvalidDataException(I18n.T("پاسخ OBS معتبر نیست."));
                     output.Write(buffer, 0, part.Count);
@@ -63,18 +70,24 @@ namespace Zrmm
 
         public async Task Refresh(Settings settings) { await Execute(settings, null).ConfigureAwait(false); }
         public async Task SetStreaming(Settings settings, bool active) { await Execute(settings, active).ConfigureAwait(false); }
+        public async Task SetStreaming(Settings settings, bool active, CancellationToken token) { await Execute(settings, active, token).ConfigureAwait(false); }
 
-        private async Task Execute(Settings settings, bool? desired)
+        private async Task Execute(Settings settings, bool? desired, CancellationToken cancel = default(CancellationToken))
         {
-            await gate.WaitAsync().ConfigureAwait(false);
+            settings = settings.Copy();
+            await gate.WaitAsync(cancel).ConfigureAwait(false);
             try
             {
                 if (disposed) return;
-                using (var deadline = new CancellationTokenSource(6500))
+                settings.ValidateObs();
+                Stage = "connecting";
+                using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel))
                 using (var socket = new ClientWebSocket())
                 {
+                    deadline.CancelAfter(6500);
                     var token = deadline.Token;
                     await socket.ConnectAsync(new UriBuilder("ws", settings.ObsHost, settings.ObsPort).Uri, token).ConfigureAwait(false);
+                    Stage = "authenticating";
                     var hello = await Receive(socket, token).ConfigureAwait(false);
                     if (Convert.ToInt32(hello["op"]) != 0) throw new InvalidDataException(I18n.T("پاسخ OBS معتبر نیست."));
                     var data = (Dictionary<string, object>)hello["d"];
@@ -88,6 +101,7 @@ namespace Zrmm
                     var identified = await Receive(socket, token).ConfigureAwait(false);
                     if (Convert.ToInt32(identified["op"]) != 2) throw new IOException(I18n.T("احراز هویت OBS انجام نشد."));
                     Connected = true;
+                    Stage = "connected";
                     var state = await Request(socket, "GetStreamStatus", token).ConfigureAwait(false);
                     ReadState(state);
                     if (desired.HasValue && Streaming != desired.Value)
@@ -107,7 +121,11 @@ namespace Zrmm
             catch (Exception error)
             {
                 Connected = false;
-                Error = error is OperationCanceledException ? I18n.T("زمان اتصال به OBS تمام شد.") : error.Message;
+                var socketError = error as WebSocketException;
+                string detail = error.InnerException == null ? error.Message : error.InnerException.Message;
+                Error = (error is OperationCanceledException ? I18n.T("زمان اتصال به OBS تمام شد.") : detail) +
+                    " · " + settings.ObsHost + ":" + settings.ObsPort + (socketError == null ? "" : " · " + socketError.WebSocketErrorCode);
+                Stage = "error";
                 throw new IOException(I18n.T("اتصال OBS: ") + Error);
             }
             finally { gate.Release(); }
@@ -118,7 +136,7 @@ namespace Zrmm
             Streaming = Convert.ToBoolean(state["outputActive"]);
             Reconnecting = state.ContainsKey("outputReconnecting") && Convert.ToBoolean(state["outputReconnecting"]);
         }
-        public void Reset() { Connected = Streaming = Reconnecting = false; Error = null; }
+        public void Reset() { Connected = Streaming = Reconnecting = false; Error = null; Stage = "idle"; }
         public void Dispose() { disposed = true; }
     }
 }

@@ -40,7 +40,7 @@ internal static class TestFeatures
                 Check(!obs.Streaming, "OBS stop and repeated stop preserve stopped output");
                 settings.ObsPassword = "wrong";
                 bool rejected = false;
-                try { obs.Refresh(settings).GetAwaiter().GetResult(); } catch (IOException) { rejected = true; }
+                try { obs.Refresh(settings).GetAwaiter().GetResult(); } catch (IOException error) { rejected = error.Message.Contains("4009"); }
                 Check(rejected && !obs.Connected, "OBS authentication errors are observable");
             }
             settings.ObsPassword = "fixture-password";

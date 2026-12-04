@@ -25,7 +25,7 @@ def run(client, obs_port):
             elif self.path == '/api/command-ack':
                 acknowledgments.append(data)
             elif self.path == '/api/errors':
-                result = {'accepted': [entry['id'] for entry in data.get('errors', [])]}
+                result = {'accepted_ids': [entry['id'] for entry in data.get('entries', [])]}
             raw = json.dumps(result).encode()
             self.send_response(200)
             self.send_header('Content-Length', str(len(raw)))
@@ -41,9 +41,9 @@ def run(client, obs_port):
                                 env=dict(os.environ, ZRMM_STUDIO_DATA=folder), timeout=65, capture_output=True, text=True)
         server.shutdown()
         assert result.returncode == 0, result.stdout + result.stderr
-        assert [item['ok'] for item in acknowledgments] == [True, True, True, True, False], acknowledgments
+        assert [item['ok'] for item in acknowledgments] == [True, True, True, True, True], acknowledgments
         assert acknowledgments[-1]['message'], acknowledgments
-        print('PASS: web API commands control OBS; repeated commands are safe; authentication failure is acknowledged as failure')
+        print('PASS: web API controls OBS, repeated commands are safe, and optional OBS failure does not reject sender start')
 
 
 if __name__ == '__main__':

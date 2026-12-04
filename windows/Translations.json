@@ -1114,5 +1114,237 @@
   "خودکار تا 1080p": [
     "Automatic up to 1080p",
     "تلقائي حتى 1080p"
+  ],
+  "رمز WebSocket در OBS و برنامه یکسان نیست.": [
+    "OBS and application WebSocket passwords do not match.",
+    "كلمتا مرور WebSocket في OBS والبرنامج غير متطابقتين."
+  ],
+  "OBS اتصال کنترلی را بست؛ کد ": [
+    "OBS closed the control connection; code ",
+    "أغلق OBS اتصال التحكم؛ الرمز "
+  ],
+  "پورت RTMP محلی اشغال است: ": [
+    "Local RTMP port is already in use: ",
+    "منفذ RTMP المحلي مستخدم بالفعل: "
+  ],
+  "گیرندهٔ RTMP متوقف شد.": [
+    "RTMP receiver stopped.",
+    "توقف مستقبل RTMP."
+  ],
+  "گیرندهٔ RTMP آماده است: ": [
+    "RTMP receiver is ready: ",
+    "مستقبل RTMP جاهز: "
+  ],
+  "باز شدن گیرندهٔ RTMP در مهلت مقرر تأیید نشد.": [
+    "RTMP receiver did not become ready in time.",
+    "لم يصبح مستقبل RTMP جاهزًا خلال المهلة."
+  ],
+  "انکودر انتخابی آماده نیست؛ استفاده از CPU.": [
+    "Selected encoder unavailable; using CPU.",
+    "المُرمّز المحدد غير متاح؛ يُستخدم CPU."
+  ],
+  "گیرندهٔ RTMP هنوز آماده نیست.": [
+    "RTMP receiver is not ready yet.",
+    "مستقبل RTMP غير جاهز بعد."
+  ],
+  "بافر پخش": [
+    "Playback buffer",
+    "التخزين المؤقت للبث"
+  ],
+  "تأییدشده از سرور": [
+    "Confirmed by server",
+    "مؤكد من الخادم"
+  ],
+  "در انتظار تأیید سرور": [
+    "Awaiting server confirmation",
+    "بانتظار تأكيد الخادم"
+  ],
+  "غیرفعال": [
+    "Disabled",
+    "معطل"
+  ],
+  "گیرندهٔ خارجی": [
+    "External receiver",
+    "مستقبل خارجي"
+  ],
+  "پورت باز است": [
+    "Port listening",
+    "المنفذ مفتوح"
+  ],
+  "خطای گیرنده": [
+    "Receiver error",
+    "خطأ المستقبل"
+  ],
+  "در حال آماده‌سازی": [
+    "Preparing",
+    "جارٍ التجهيز"
+  ],
+  "تصویر دریافت می‌شود": [
+    "Receiving video",
+    "جارٍ استقبال الفيديو"
+  ],
+  "در انتظار تصویر": [
+    "Waiting for video",
+    "بانتظار الفيديو"
+  ],
+  "آخرین دریافت: ": [
+    "Last received: ",
+    "آخر استلام: "
+  ],
+  "اختیاری؛ غیرفعال": [
+    "Optional; disabled",
+    "اختياري؛ معطل"
+  ],
+  "در حال اتصال": [
+    "Connecting",
+    "جارٍ الاتصال"
+  ],
+  "متصل": [
+    "Connected",
+    "متصل"
+  ],
+  "اتصال ناموفق": [
+    "Connection failed",
+    "فشل الاتصال"
+  ],
+  "استریم OBS را می‌توانید دستی روشن کنید.": [
+    "You can start OBS streaming manually.",
+    "يمكنك تشغيل بث OBS يدويًا."
+  ],
+  "کلید ارسال لازم است": [
+    "Upload key required",
+    "مفتاح الإرسال مطلوب"
+  ],
+  "در حال بررسی": [
+    "Checking",
+    "جارٍ التحقق"
+  ],
+  "ارتباط احراز هویت‌شده برقرار است": [
+    "Authenticated connection established",
+    "تم إنشاء اتصال موثق"
+  ],
+  "تأیید آپلود هنوز دریافت نشده است": [
+    "No upload acknowledgment yet",
+    "لم يصل تأكيد استلام الرفع بعد"
+  ],
+  "ارسال تأییدشده": [
+    "Upload confirmed",
+    "تم تأكيد الإرسال"
+  ],
+  "خطای ورودی": [
+    "Input error",
+    "خطأ الإدخال"
+  ],
+  "صف ": [
+    "Queue ",
+    "قائمة الانتظار "
+  ],
+  "آخرین تأیید ": [
+    "Last acknowledgment ",
+    "آخر تأكيد استلام "
+  ],
+  "مرکز پخش زنده": [
+    "Broadcast workspace",
+    "مركز البث المباشر"
+  ],
+  "داشبورد": [
+    "Dashboard",
+    "لوحة المتابعة"
+  ],
+  "گیرندهٔ RTMP": [
+    "RTMP receiver",
+    "مستقبل RTMP"
+  ],
+  "دریافت تصویر از OBS": [
+    "OBS video input",
+    "استقبال فيديو OBS"
+  ],
+  "کنترل WebSocket": [
+    "WebSocket control",
+    "تحكم WebSocket"
+  ],
+  "اتصال به سرور ارسال": [
+    "Upload server",
+    "خادم الإرسال"
+  ],
+  "ارسال صدا": [
+    "Audio upload",
+    "إرسال الصوت"
+  ],
+  "ارسال تصویر": [
+    "Video upload",
+    "إرسال الفيديو"
+  ],
+  "در انتظار اولین تصویر تأییدشده": [
+    "Waiting for the first acknowledged image",
+    "بانتظار أول صورة مؤكدة الاستلام"
+  ],
+  "پیش‌نمایش تصویر ارسالی": [
+    "Uploaded video preview",
+    "معاينة الفيديو المرسل"
+  ],
+  "جزئیات ضبط و صف ارسال": [
+    "Capture and queue details",
+    "تفاصيل التسجيل وقوائم الانتظار"
+  ],
+  "رویدادهای زنده و وضعیت اینترنت": [
+    "Live events and connection",
+    "الأحداث المباشرة والاتصال"
+  ],
+  "سرور و اتصال": [
+    "Server and connection",
+    "الخادم والاتصال"
+  ],
+  "صدا و ورودی‌ها": [
+    "Audio and inputs",
+    "الصوت والمداخل"
+  ],
+  "تصویر و کیفیت": [
+    "Video and quality",
+    "الفيديو والجودة"
+  ],
+  "دریافت از OBS": [
+    "OBS input",
+    "إدخال OBS"
+  ],
+  "کنترل اختیاری OBS": [
+    "Optional OBS control",
+    "تحكم OBS الاختياري"
+  ],
+  "برنامه و اعلان‌ها": [
+    "App and notifications",
+    "البرنامج والإشعارات"
+  ],
+  "به‌روزرسانی": [
+    "Updates",
+    "التحديثات"
+  ],
+  "کانال صدا": [
+    "Audio channel",
+    "قناة الصوت"
+  ],
+  "برای ادامهٔ صدا هنگام خطای OBS، کارت صدا یا میکروفون مستقل را انتخاب کنید. صدای انتخاب‌شده از OBS به دریافت صدای OBS نیاز دارد.": [
+    "Choose an independent sound card or microphone to keep audio running when OBS fails. OBS audio requires an OBS audio feed.",
+    "اختر بطاقة صوت أو ميكروفونًا مستقلاً ليستمر الصوت عند تعطل OBS. يتطلب صوت OBS استقبال الصوت منه."
+  ],
+  "کانال تصویر": [
+    "Video channel",
+    "قناة الفيديو"
+  ],
+  "مقصد RTMP برای OBS": [
+    "RTMP destination for OBS",
+    "وجهة RTMP في OBS"
+  ],
+  "پورت لینک RTMP باید با پورت گیرنده یکی باشد. در OBS همین مقصد را با Stream Key خالی وارد کنید. پورت WebSocket جداست.": [
+    "The RTMP URL port must match the receiver port. Enter this destination in OBS with an empty Stream Key. WebSocket uses a separate port.",
+    "يجب أن يطابق منفذ رابط RTMP منفذ المستقبل. أدخل هذه الوجهة في OBS مع Stream Key فارغ. يستخدم WebSocket منفذًا منفصلاً."
+  ],
+  "WebSocket اختیاری است. می‌توانید استریم OBS را دستی روشن کنید. خطای کنترل OBS ارسال صدا و تصویر آماده را متوقف نمی‌کند.": [
+    "WebSocket is optional. Start OBS manually if preferred. OBS control failures do not stop available audio/video uploads.",
+    "WebSocket اختياري. يمكنك بدء OBS يدويًا. لا توقف أخطاء التحكم إرسال الصوت أو الفيديو المتاح."
+  ],
+  "ضبط و ارسال": [
+    "Capture and send",
+    "تسجيل وإرسال"
   ]
 }

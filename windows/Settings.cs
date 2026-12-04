@@ -17,7 +17,7 @@ namespace Zrmm
         public bool Notifications = true;
         public bool RunAtLogin = true;
         public string VideoQuality = "Auto";
-        public bool ObsControl = true, ManageReceiver = true;
+        public bool ObsControl = false, ManageReceiver = true;
         public string ObsHost = "127.0.0.1", ObsPassword = "", ObsPath = "program";
         public int ObsPort = 4455, ReceiverPort = 1935;
         public string IngestUrl = "rtmp://127.0.0.1:1935/program";
@@ -59,17 +59,25 @@ namespace Zrmm
                 throw new InvalidOperationException(I18n.T("آدرس آپدیت باید HTTPS باشد."));
             if (!Regex.IsMatch(GithubRepository ?? "", "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$") || GithubRepository.Contains(".."))
                 throw new InvalidOperationException(I18n.T("مخزن گیت‌هاب باید به شکل owner/repository باشد."));
-            if (ObsPort < 1 || ObsPort > 65535 || ReceiverPort < 1 || ReceiverPort > 65535 ||
-                !Regex.IsMatch(ObsPath ?? "", "^[A-Za-z0-9_-]+$") || String.IsNullOrWhiteSpace(ObsHost) ||
-                Uri.CheckHostName(ObsHost) == UriHostNameType.Unknown)
-                throw new InvalidOperationException(I18n.T("تنظیمات اتصال OBS معتبر نیست."));
-            if (!ManageReceiver && (!Uri.TryCreate(IngestUrl, UriKind.Absolute, out uri) ||
-                (uri.Scheme != "rtmp" && uri.Scheme != "rtsp" && uri.Scheme != "srt")))
-                throw new InvalidOperationException(I18n.T("آدرس ورودی تصویر معتبر نیست."));
             if (Array.IndexOf(new[] {"Auto", "Auto1080", "360p", "480p", "720p", "1080p", "Original"}, VideoQuality) < 0 ||
                 Array.IndexOf(new[] {"Auto", "GitHub", "Server"}, UpdateSource) < 0 ||
                 Array.IndexOf(new[] {"fa", "en", "ar"}, Language) < 0)
                 throw new InvalidOperationException(I18n.T("گزینهٔ تنظیمات معتبر نیست."));
+        }
+
+        public void ValidateObs()
+        {
+            if (ObsPort < 1 || ObsPort > 65535 || String.IsNullOrWhiteSpace(ObsHost) || Uri.CheckHostName(ObsHost) == UriHostNameType.Unknown)
+                throw new InvalidOperationException(I18n.T("تنظیمات اتصال OBS معتبر نیست."));
+        }
+        public void ValidateInput()
+        {
+            Uri uri;
+            if (ManageReceiver && (ReceiverPort < 1 || ReceiverPort > 65535 || !Regex.IsMatch(ObsPath ?? "", "^[A-Za-z0-9_-]+$")))
+                throw new InvalidOperationException(I18n.T("آدرس ورودی تصویر معتبر نیست."));
+            if (!ManageReceiver && (!Uri.TryCreate(IngestUrl, UriKind.Absolute, out uri) ||
+                (uri.Scheme != "rtmp" && uri.Scheme != "rtsp" && uri.Scheme != "srt")))
+                throw new InvalidOperationException(I18n.T("آدرس ورودی تصویر معتبر نیست."));
         }
 
         internal static bool SafeWeb(Uri uri)
@@ -80,7 +88,12 @@ namespace Zrmm
         public void Restore(Settings previous)
         { foreach (var field in typeof(Settings).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public)) field.SetValue(this, field.GetValue(previous)); }
 
+        private static readonly object FileGate = new object();
         public void Save()
+        {
+            lock (FileGate) SaveCore();
+        }
+        private void SaveCore()
         {
             Directory.CreateDirectory(Folder);
             var copy = (Settings)MemberwiseClone();

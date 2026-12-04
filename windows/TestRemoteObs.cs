@@ -11,7 +11,7 @@ internal static class TestRemoteObs
     private static int Main(string[] args)
     {
         var settings = new Settings {Server = args[0], Token = "remote-obs-test", ObsPort = Int32.Parse(args[1]),
-            ObsPassword = "fixture-password", ReceiverPort = Int32.Parse(args[2]), Notifications = false, Encoder = "libx264", Language = "en"};
+            ObsPassword = "fixture-password", ReceiverPort = Int32.Parse(args[2]), Notifications = false, Encoder = "libx264", Language = "en", ObsControl = true};
         settings.Save();
         Application.EnableVisualStyles();
         using (var activate = new EventWaitHandle(false, EventResetMode.AutoReset))
@@ -33,8 +33,13 @@ internal static class TestRemoteObs
                     while (!task.IsCompleted && DateTime.UtcNow < deadline) { Application.DoEvents(); Thread.Sleep(10); }
                     if (!task.IsCompleted) throw new Exception("Remote OBS command timed out");
                     task.GetAwaiter().GetResult();
+                    while ((bool)type.GetField("controllingObs", flags).GetValue(form) && DateTime.UtcNow < deadline)
+                    { Application.DoEvents(); Thread.Sleep(10); }
+                    var obs = (ObsControl)type.GetField("obsClient", flags).GetValue(form);
+                    if (i < 4 && (!obs.Connected || obs.Streaming != (i < 2))) throw new Exception("OBS state did not follow command");
+                    if (i == 4 && obs.Error == null) throw new Exception("OBS authentication error missing");
                 }
-                Console.WriteLine("PASS: real form remote-command path completed start/start/stop/stop/auth-failure");
+                Console.WriteLine("PASS: web commands control OBS and remain successful for the sender when optional OBS authentication fails");
                 return 0;
             }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }

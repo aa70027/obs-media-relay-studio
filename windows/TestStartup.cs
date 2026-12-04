@@ -80,10 +80,31 @@ internal static class TestStartup
                     }
                     var tabs = (TabControl)window.GetType().GetField("tabs", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window);
                     tabs.SelectedIndex = 1; CreateChildren(window);
+                    var settingPages = (TabControl)window.GetType().GetField("settingsTabs", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window);
+                    var fixedActions = (Control)window.GetType().GetField("settingsActions", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window);
+                    var save = (Button)window.GetType().GetField("save", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window);
+                    if (settingPages.TabCount != 7 || save.Parent != fixedActions) throw new Exception("Settings categories/footer missing");
+                    foreach (TabPage settingPage in settingPages.TabPages)
+                        if (settingPage.Controls.Contains(fixedActions)) throw new Exception("Settings footer scrolls with a category");
+                    Console.WriteLine("PASS: seven settings categories, fixed save footer and localized Auto1080: " + language);
                     using (var image = new Bitmap(window.Width, window.Height))
                     {
                         window.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
                         if (images != null) image.Save(Path.Combine(images, "settings-" + language + ".png"));
+                    }
+                    if (images != null)
+                    {
+                        foreach (int index in new[] {1, 2, 3, 4})
+                        {
+                            settingPages.SelectedIndex = index; CreateChildren(window);
+                            using (var image = new Bitmap(window.Width, window.Height))
+                            { window.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size)); image.Save(Path.Combine(images, "settings-" + language + "-" + index + ".png")); }
+                        }
+                        window.Size = window.MinimumSize; CreateChildren(window);
+                        var footerPosition = window.PointToClient(save.PointToScreen(Point.Empty));
+                        if (footerPosition.Y < 0 || footerPosition.Y + save.Height > window.ClientSize.Height) throw new Exception("Save button outside minimum window");
+                        using (var image = new Bitmap(window.Width, window.Height))
+                        { window.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size)); image.Save(Path.Combine(images, "settings-min-" + language + ".png")); }
                     }
                     Console.WriteLine("PASS: localized app, settings and tray icons: " + language);
                 }

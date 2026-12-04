@@ -59,6 +59,9 @@ class Handler(socketserver.StreamRequestHandler):
             self.send({"op": 0, "d": {"rpcVersion": 1, "authentication": {"salt": salt, "challenge": challenge}}})
             identify = self.receive()
             if identify["d"].get("authentication") != digest(digest(password + salt) + challenge):
+                reason = struct.pack('!H', 4009) + b'Authentication failed'
+                self.wfile.write(bytes([0x88, len(reason)]) + reason)
+                self.wfile.flush()
                 return
             self.send({"op": 2, "d": {"negotiatedRpcVersion": 1}})
             while True:
