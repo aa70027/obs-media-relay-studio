@@ -1346,5 +1346,45 @@
   "ضبط و ارسال": [
     "Capture and send",
     "تسجيل وإرسال"
+  ],
+  "در انتظار تصویر ورودی OBS؛ ضبط و ارسال لازم نیست": [
+    "Waiting for OBS input; capture/upload need not be started",
+    "بانتظار صورة OBS؛ لا يلزم بدء التسجيل والرفع"
+  ],
+  "پیش‌نمایش ورودی OBS": [
+    "OBS input preview",
+    "معاينة مدخل OBS"
+  ],
+  "هنوز تصویری از OBS دریافت نشده است.": [
+    "No OBS picture has arrived yet.",
+    "لم تصل صورة من OBS بعد."
+  ],
+  "یک مسیر کامل و محلی برای نصب انتخاب کنید.": [
+    "Choose a full local installation path.",
+    "اختر مسار تثبيت محلياً كاملاً."
+  ],
+  "برای نصب یک پوشهٔ اختصاصی برنامه انتخاب کنید.": [
+    "Choose a dedicated application folder.",
+    "اختر مجلداً مخصصاً للتطبيق."
+  ],
+  "این پوشه فایل‌های دیگری دارد؛ یک پوشهٔ خالی یا محل نصب قبلی برنامه را انتخاب کنید.": [
+    "This folder contains other files. Choose an empty folder or the existing application folder.",
+    "يحتوي المجلد على ملفات أخرى؛ اختر مجلداً فارغاً أو مجلد تثبيت التطبيق السابق."
+  ],
+  "مسیر نصب": [
+    "Installation folder",
+    "مجلد التثبيت"
+  ],
+  "انتخاب پوشه…": [
+    "Browse…",
+    "استعراض…"
+  ],
+  "پوشهٔ نصب برنامه را انتخاب کنید": [
+    "Choose the application installation folder",
+    "اختر مجلد تثبيت التطبيق"
+  ],
+  "ایجاد میان‌بر روی دسکتاپ": [
+    "Create a desktop shortcut",
+    "إنشاء اختصار على سطح المكتب"
   ]
 }

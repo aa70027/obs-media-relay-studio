@@ -1,0 +1,44 @@
+# ZRMM Studio 1.3.1 — Installation and live OBS input
+
+## فارسی
+
+- مسیر نصب در نصب‌کننده قابل ویرایش و انتخاب با دکمهٔ انتخاب پوشه است. مسیر انتخابی برای آپدیت‌های بعدی و حذف نصب در اطلاعات نصب ویندوز حفظ می‌شود. پوشهٔ خالی یا محل نصب قبلی برنامه انتخاب کنید؛ ریشهٔ درایو و پوشهٔ داده‌های برنامه پذیرفته نمی‌شود.
+- ایجاد میان‌بر دسکتاپ اختیاری است؛ انتخاب آن در نصب مجدد و آپدیت حفظ می‌شود. میان‌بر منوی Start باقی است. حذف نصب، فایل‌های تنظیمات و گزارش‌های کاربر را حفظ می‌کند.
+- ارتباط OBS WebSocket در بررسی‌های وضعیت و فرمان‌های شروع/توقف باز می‌ماند. اتصال جدید فقط برای اتصال اولیه، تغییر اطلاعات اتصال یا بازیابی پس از خطا لازم است. خاموش کردن کنترل اختیاری، اتصال کنترلی را می‌بندد.
+- پیش‌نمایش و وضعیت دریافت تصویر مستقیماً از ورودی محلی OBS، مستقل از ضبط و ارسال، بررسی می‌شوند. آخرین تصویر هر پنج ثانیه به‌روز می‌شود؛ پس از قطع ورودی، آخرین تصویر باقی می‌ماند و وضعیت دریافت تازه جدا نشان داده می‌شود. در OBS باید استریم به گیرندهٔ محلی روشن باشد؛ این پیش‌نمایش از بوم خاموش OBS تصویر نمی‌گیرد و به سرور آپلود نمی‌کند.
+- هنگام قفل کوتاه فایل در ویندوز، تحویل قطعهٔ کامل به صف دوباره امتحان می‌شود تا رقابت بستن فایل FFmpeg باعث کنار رفتن قطعه نشود.
+- فریم‌بندی داخلی پردازش صدا با اندازهٔ فریم AAC هماهنگ شده است تا نمایش سطح صدا، برش قطعه‌ها را به گام‌های یک‌چهارم ثانیه‌ای محدود نکند.
+- در سرویس سرور، تعداد رشته‌های انکودر متناسب با CPU و با سقف مشخص انتخاب می‌شود و پردازش صدا و تصویر موازی است. تصویر ثابتِ جایگزین از آخرین فریم استخراج می‌شود و فقط یک JPEG نوشته می‌شود؛ کیفیت‌ها و بیت‌ریت‌های تصویر و بافر تغییر نمی‌کنند. این اصلاح برای جلوگیری از عقب‌افتادن ساخت خروجی‌های HLS روی سرور فعلی انجام شد.
+- صدا در سرور، با حفظ زیر و بمی، به زمان قطعه و شبکهٔ پیوستهٔ فریم‌های AAC هم‌تراز می‌شود؛ فریم تأخیر اولیهٔ انکودر دوباره پخش نمی‌شود. این مرحله از فاصله یا هم‌پوشانی صوتی در مرز فایل‌ها جلوگیری می‌کند. سرور به ابزار `ffprobe` کنار `ffmpeg` نیاز دارد؛ نصب‌کنندهٔ سرور وجود آن را بررسی می‌کند.
+
+### راه‌اندازی
+
+پورت RTMP محلی و پورت داخل آدرس OBS باید یکسان باشند؛ نمونهٔ پیش‌فرض `rtmp://127.0.0.1:1935/program`، پورت `1935` و Stream Key خالی است. پورت WebSocket، معمولاً `4455`، مستقل است. کنترل WebSocket همچنان اختیاری است و نبود آن مانع دریافت RTMP یا ارسال صدای ورودی مستقل نیست.
+
+برای مشاهدهٔ تصویر بدون ارسال اینترنتی، برنامه را باز کنید و استریم OBS به گیرندهٔ محلی را دستی روشن کنید. کارت «دریافت تصویر از OBS» و پیش‌نمایش فعال می‌شوند؛ کارت‌های ارسال می‌توانند متوقف بمانند. برای ارسال هم‌زمان صدا و تصویر، هر دو خروجی را در تنظیمات فعال کنید و «ضبط و ارسال» را بزنید یا از فرمان شروع مرکز کنترل استفاده کنید.
+
+### بررسی‌ها
+
+نصب واقعی در مسیر متفاوت، گزینهٔ میان‌بر روشن/خاموش، حفظ انتخاب‌ها، حذف نصب و نصب مجدد با حفظ تنظیمات بررسی شدند. رابط و نصب‌کننده در فارسی، انگلیسی و عربی، بررسی امضا و تمامیت بسته، یک قفل واقعی فایل ویندوز، اتصال پایدار OBS v5، فرمان‌های تکراری وب و خطای رمز OBS آزمایش شدند. آزمون فرمان وب با حلقهٔ واقعی پیام‌های WinForms اجرا می‌شود تا رفتار اتصال پایدار در محیط رابط کاربری بررسی شود.
+
+آزمون دریافت RTMP واقعی پیش از آغاز ضبط/ارسال، کیفیت بدون تغییر و 1080p، استقلال صدا و تصویر در خطای پورت و WebSocket و پاک‌سازی پردازش‌ها موفق بود. آزمون سرور شامل صدا هنگام نبود تصویر، بازیابی تصویر، هم‌ترازی زمان‌ها و شمارندهٔ پیوستگی MPEG-TS است.
+
+نتیجهٔ نهایی آزمون پنج‌دقیقه‌ای OBS و پخش سایت پس از تکمیل در همین راهنما ثبت می‌شود. هیچ کلید ارسال یا رمز OBS در مخزن قرار نمی‌گیرد.
+
+## English
+
+The installer supports a custom installation folder and an optional desktop shortcut, retaining both for subsequent updates. Start-menu integration and uninstall remain available; user settings and logs survive uninstall. Choose a dedicated empty folder or the existing application folder.
+
+OBS WebSocket now keeps one authenticated connection for status polling and start/stop commands. A new connection is required only on first connection, connection-setting changes or recovery. OBS control remains optional.
+
+A separate local RTMP reader updates OBS input status and the latest preview every five seconds, even while capture/upload is stopped. OBS must publish to the local receiver. The preview does not upload media, and preserves the last picture after input loss while reporting freshness separately. Completed segment handoff retries short Windows sharing locks instead of losing the segment. Audio processing uses AAC-sized frames so level metering does not quantize segment boundaries to quarter-second batches.
+
+The origin prepares audio and video concurrently with bounded CPU-scaled encoder threads and writes only the final JPEG frame used during picture outages. Video rendition dimensions, bitrates and playback buffer are preserved. Captured audio is fitted to the slot duration without changing pitch, encoded on a shared AAC frame grid and muxed with its timestamps intact; duplicated priming packets are removed. The server requires `ffprobe` beside `ffmpeg`, checked by its installer. Windows tests cover installation choices, uninstall/reinstall, real sharing locks, persistent OBS protocol sessions, asynchronous WinForms web commands, real RTMP preview before upload, original/1080p forwarding and independent channel failures. Server tests include short/long captured audio, freeze/recovery, timestamps and transport continuity. Deployment-specific live-test results are recorded below after validation.
+
+## العربية
+
+يمكن اختيار مجلد التثبيت وتفعيل اختصار سطح المكتب أو إلغاؤه، مع حفظ الاختيار للتحديثات التالية. تبقى إعدادات المستخدم وسجلاته بعد إزالة التطبيق. اختر مجلداً مخصصاً فارغاً أو مجلد تثبيت التطبيق السابق.
+
+يبقى اتصال WebSocket الموثّق مفتوحاً بين فحوص الحالة وأوامر البدء والتوقف. التحكم بـ OBS اختياري. تُحدّث حالة مدخل RTMP والمعاينة المحلية كل خمس ثوانٍ دون اشتراط بدء التسجيل والرفع. يجب تشغيل البث من OBS إلى المستقبل المحلي؛ لا ترفع المعاينة أي وسائط إلى الخادم. تبقى آخر صورة عند فقد المدخل مع إظهار حالة الاستقبال الحديث بشكل مستقل.
+
+تُعاد محاولة نقل المقاطع عند قفل الملفات المؤقت في Windows. حُسّن توزيع خيوط الترميز واستخراج الإطار الثابت في الخادم مع الحفاظ على الجودات ومعدلات البت والمخزن المؤقت. شملت الاختبارات خيارات المثبت واللغات الثلاث والتثبيت الفعلي وإعادة التثبيت وقفل الملفات وبروتوكول OBS وأوامر الويب واستقلال القنوات وتزامن الصوت والصورة واستمرارية النقل.

@@ -295,6 +295,7 @@ namespace Zrmm
                 settings.Radio = radio.Checked;
                 settings.Video = picture.Checked;
                 bool receiverChanged = settings.ManageReceiver != manageReceiver.Checked || settings.ReceiverPort != (int)receiverPort.Value || settings.ObsPath != obsPath.Text.Trim();
+                bool controlChanged = settings.ObsControl != obsControl.Checked || settings.ObsHost != obsHost.Text.Trim() || settings.ObsPort != (int)obsPort.Value || settings.ObsPassword != obsPassword.Text;
                 settings.Language = Convert.ToString(language.SelectedItem);
                 settings.VideoQuality = Convert.ToString(qualityMode.SelectedItem);
                 settings.Notifications = notifications.Checked; settings.ObsControl = obsControl.Checked;
@@ -305,6 +306,7 @@ namespace Zrmm
                 settings.UpdateServer = updateServer.Text.Trim(); settings.UpdateSource = Convert.ToString(updateSource.SelectedItem);
                 settings.Validate();
                 settings.Save();
+                if (controlChanged) { var disconnected = obsClient.Disconnect(); controlWarning = null; }
                 if (settings.Server != previous.Server || settings.Token != previous.Token) engine.ResetServerStatus();
                 using (var startup = Registry.CurrentUser.CreateSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run"))
                 {
@@ -425,9 +427,9 @@ namespace Zrmm
             bufferInfo.Text = settings.Buffer + " s · " + (engine.BufferConfirmed ? I18n.T("تأییدشده از سرور") : I18n.T("در انتظار تأیید سرور"));
             receiverTile.Set(!engine.NeedsObs ? I18n.T("غیرفعال") : !settings.ManageReceiver ? I18n.T("گیرندهٔ خارجی") : engine.ReceiverListening ? I18n.T("پورت باز است") : engine.ReceiverError != null ? I18n.T("خطای گیرنده") : I18n.T("در حال آماده‌سازی"),
                 engine.ReceiverError ?? settings.InputUrl, engine.ReceiverError != null ? danger : engine.ReceiverListening ? success : muted);
-            inputTile.Set(!settings.Video ? I18n.T("غیرفعال") : engine.Video.Receiving ? I18n.T("تصویر دریافت می‌شود") : running ? I18n.T("در انتظار تصویر") : I18n.T("در انتظار شروع"),
-                engine.Video.LastInput.HasValue ? I18n.T("آخرین دریافت: ") + engine.Video.LastInput.Value.ToLocalTime().ToString("HH:mm:ss") : settings.InputUrl,
-                !settings.Video ? muted : engine.Video.Receiving ? success : running ? danger : muted);
+            inputTile.Set(!engine.NeedsObs ? I18n.T("غیرفعال") : engine.ObsReceiving ? I18n.T("تصویر دریافت می‌شود") : I18n.T("در انتظار تصویر"),
+                engine.LastObsInput.HasValue ? I18n.T("آخرین دریافت: ") + engine.LastObsInput.Value.ToLocalTime().ToString("HH:mm:ss") : engine.PreviewError ?? settings.InputUrl,
+                !engine.NeedsObs ? muted : engine.ObsReceiving ? success : running ? danger : Color.DarkGoldenrod);
             websocketTile.Set(!settings.ObsControl ? I18n.T("اختیاری؛ غیرفعال") : controllingObs || obsClient.Stage == "connecting" ? I18n.T("در حال اتصال") : obsClient.Connected ? I18n.T("متصل") : obsClient.Error != null ? I18n.T("اتصال ناموفق") : I18n.T("در انتظار"),
                 !settings.ObsControl ? I18n.T("استریم OBS را می‌توانید دستی روشن کنید.") : obsClient.Error ?? settings.ObsHost + ":" + settings.ObsPort + " · " + (obsClient.Streaming ? I18n.T("OBS: استریم فعال") : I18n.T("OBS: استریم متوقف")),
                 !settings.ObsControl ? muted : obsClient.Connected ? success : obsClient.Error != null ? danger : muted);

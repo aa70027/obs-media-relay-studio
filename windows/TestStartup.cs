@@ -54,6 +54,14 @@ internal static class TestStartup
                 {
                     CreateChildren(window);
                     if (window.RightToLeftLayout != (language != "en")) throw new Exception("Wrong installer direction: " + language);
+                    var folder = (TextBox)window.GetType().GetField("installPath", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window);
+                    var desktop = (CheckBox)window.GetType().GetField("desktop", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window);
+                    if (String.IsNullOrWhiteSpace(folder.Text) || folder.ReadOnly || desktop.Text.Length == 0)
+                        throw new Exception("Installer destination/desktop shortcut options missing");
+                    var rootCheck = setup.GetType("Setup").GetMethod("ValidateRoot", BindingFlags.Static | BindingFlags.NonPublic);
+                    try { rootCheck.Invoke(null, new object[] {Path.GetPathRoot(folder.Text)}); throw new Exception("Unsafe installation root accepted"); }
+                    catch (TargetInvocationException error) { if (!(error.InnerException is InvalidOperationException)) throw; }
+                    Console.WriteLine("PASS: editable install folder, desktop choice and unsafe-root rejection: " + language);
                     using (var image = new Bitmap(window.Width, window.Height))
                     {
                         window.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));

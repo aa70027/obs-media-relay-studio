@@ -22,10 +22,49 @@ internal static class Setup
     internal static Action<string, bool> Progress = (message, failed) => {};
     private static readonly string Programs = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
-    private static readonly string Root = Path.Combine(Programs, "ZRMM Studio");
-    private static readonly string Backup = Root + ".previous";
+    internal static string Root = RegisteredRoot();
+    private static string Backup { get { return Root + ".previous"; } }
     private const string App = "ZRMM-Studio.exe";
     private const string Key = "Software\\Microsoft\\Windows\\CurrentVersion\\";
+    internal static bool DesktopShortcut = RegisteredDesktop();
+
+    private static string RegisteredRoot()
+    {
+        using (var key = Registry.CurrentUser.OpenSubKey(Key + "Uninstall\\ZRMM Studio"))
+        {
+            string value = key == null ? null : Convert.ToString(key.GetValue("InstallLocation"));
+            if (!String.IsNullOrWhiteSpace(value) && Path.IsPathRooted(value)) return Path.GetFullPath(value);
+        }
+        return Path.Combine(Programs, "ZRMM Studio");
+    }
+    private static bool RegisteredDesktop()
+    {
+        using (var key = Registry.CurrentUser.OpenSubKey(Key + "Uninstall\\ZRMM Studio"))
+            return key == null || Convert.ToInt32(key.GetValue("DesktopShortcut", File.Exists(DesktopLink) ? 1 : 0)) != 0;
+    }
+    private static string DesktopLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "ZRMM Studio.lnk"); } }
+    internal static string ValidateRoot(string value)
+    {
+        if (String.IsNullOrWhiteSpace(value) || !Path.IsPathRooted(value) || value.StartsWith("\\\\"))
+            throw new InvalidOperationException(I18n.T("یک مسیر کامل و محلی برای نصب انتخاب کنید."));
+        string full = Path.GetFullPath(value.Trim()).TrimEnd(Path.DirectorySeparatorChar);
+        string data = Path.GetFullPath(Settings.Folder).TrimEnd(Path.DirectorySeparatorChar);
+        if (full.Length < 4 || full == Path.GetPathRoot(full).TrimEnd(Path.DirectorySeparatorChar) ||
+            full.Equals(Programs, StringComparison.OrdinalIgnoreCase) || full.Equals(data, StringComparison.OrdinalIgnoreCase) ||
+            data.StartsWith(full + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+            full.StartsWith(data + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(I18n.T("برای نصب یک پوشهٔ اختصاصی برنامه انتخاب کنید."));
+        foreach (string target in new[] {full, full + ".previous"})
+        {
+            if (!Directory.Exists(target)) continue;
+            if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidOperationException(I18n.T("برای نصب یک پوشهٔ اختصاصی برنامه انتخاب کنید."));
+            if (Directory.EnumerateFileSystemEntries(target).Any() &&
+                (!File.Exists(Path.Combine(target, App)) || FileVersionInfo.GetVersionInfo(Path.Combine(target, App)).ProductName != "ZRMM Studio"))
+                throw new InvalidOperationException(I18n.T("این پوشه فایل‌های دیگری دارد؛ یک پوشهٔ خالی یا محل نصب قبلی برنامه را انتخاب کنید."));
+        }
+        return full;
+    }
 
     [STAThread]
     private static int Main(string[] args)
@@ -51,6 +90,10 @@ internal static class Setup
         if (!String.IsNullOrEmpty(selectedLanguage)) I18n.Current = selectedLanguage;
         else if (!args.Contains("--startup-check") && !args.Contains("--silent") && !args.Contains("--update") && !I18n.ChooseLanguage()) return 0;
         Zrmm.StartupDiagnostics.Stage("Visual styles initialized; preparing installer window");
+        string selectedRoot = args.FirstOrDefault(a => a.StartsWith("--install-dir="));
+        if (selectedRoot != null) Root = ValidateRoot(selectedRoot.Substring(14));
+        string desktop = args.FirstOrDefault(a => a.StartsWith("--desktop-shortcut="));
+        if (desktop != null) DesktopShortcut = Boolean.Parse(desktop.Substring(19));
         if (args.Contains("--startup-check"))
         {
             using (var window = new SetupWindow()) window.CreateControl();
@@ -112,6 +155,7 @@ internal static class Setup
 
     private static void Install()
     {
+        Root = ValidateRoot(Root);
         string staging = Root + ".staging-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(staging);
         try
@@ -174,13 +218,15 @@ internal static class Setup
             key.SetValue("DisplayIcon", app);
             key.SetValue("UninstallString", "\"" + manager + "\" --uninstall");
             key.SetValue("InstallLocation", Root);
+            key.SetValue("DesktopShortcut", DesktopShortcut ? 1 : 0, RegistryValueKind.DWord);
         }
         var shell = Type.GetTypeFromProgID("WScript.Shell");
-        dynamic shortcut = ((dynamic)Activator.CreateInstance(shell)).CreateShortcut(Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Programs), "ZRMM Studio.lnk"));
-        shortcut.TargetPath = app;
-        shortcut.WorkingDirectory = Root;
-        shortcut.Save();
+        foreach (string link in new[] {Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "ZRMM Studio.lnk"), DesktopLink})
+        {
+            if (link == DesktopLink && !DesktopShortcut) { File.Delete(link); continue; }
+            dynamic shortcut = ((dynamic)Activator.CreateInstance(shell)).CreateShortcut(link);
+            shortcut.TargetPath = app; shortcut.WorkingDirectory = Root; shortcut.IconLocation = app + ",0"; shortcut.Save();
+        }
         SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
     }
 
@@ -189,11 +235,13 @@ internal static class Setup
 
     private static void Remove()
     {
+        Root = ValidateRoot(Root);
         Progress(I18n.T("حذف فایل‌های برنامه و میان‌برها…"), false);
         using (var key = Registry.CurrentUser.OpenSubKey(Key + "Run", true))
             if (key != null) key.DeleteValue("ZRMM Studio", false);
         Registry.CurrentUser.DeleteSubKeyTree(Key + "Uninstall\\ZRMM Studio", false);
         File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "ZRMM Studio.lnk"));
+        File.Delete(DesktopLink);
         if (Directory.Exists(Root)) Directory.Delete(Root, true);
         if (Directory.Exists(Backup)) Directory.Delete(Backup, true);
         Progress(I18n.T("حذف نصب پایان یافت."), false);
@@ -201,6 +249,7 @@ internal static class Setup
 
     private static void Rollback()
     {
+        Root = ValidateRoot(Root);
         if (!Directory.Exists(Backup)) throw new InvalidOperationException(I18n.T("نسخهٔ قبلی پیدا نشد."));
         string displaced = Root + ".displaced-" + Guid.NewGuid().ToString("N");
         if (Directory.Exists(Root)) Directory.Move(Root, displaced);
@@ -234,7 +283,9 @@ internal sealed class SetupWindow : Form
     private readonly RichTextBox log;
     private readonly Button install, reinstall, remove, rollback, exit;
     private readonly ProgressBar progress;
-    private readonly CheckBox launch;
+    private readonly CheckBox launch, desktop;
+    private readonly TextBox installPath;
+    private readonly Button browse;
     private bool busy;
     internal int Result = 0;
     private readonly Color navy = Color.FromArgb(20, 46, 66);
@@ -242,8 +293,8 @@ internal sealed class SetupWindow : Form
     internal SetupWindow()
     {
         Text = I18n.T("نصب ZRMM Studio");
-        Size = new Size(880, 650);
-        MinimumSize = new Size(740, 560);
+        Size = new Size(920, 760);
+        MinimumSize = new Size(840, 680);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 10);
         RightToLeft = RightToLeft.Yes;
@@ -251,9 +302,10 @@ internal sealed class SetupWindow : Form
         BackColor = Color.FromArgb(237, 244, 248);
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("StudioIcon.ico"))
         using (var icon = new Icon(stream, new Size(64, 64))) Icon = (Icon)icon.Clone();
-        var layout = new TableLayoutPanel {Dock = DockStyle.Fill, Padding = new Padding(22), ColumnCount = 1, RowCount = 7};
+        var layout = new TableLayoutPanel {Dock = DockStyle.Fill, Padding = new Padding(22), ColumnCount = 1, RowCount = 8};
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 70));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 110));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 35));
@@ -270,16 +322,33 @@ internal sealed class SetupWindow : Form
         var credit = new LinkLabel {Text = "Amir Rahimi · github.com/aa70027", Dock = DockStyle.Bottom,
             Height = 25, RightToLeft = RightToLeft.No, LinkColor = navy};
         credit.LinkClicked += (s, e) => Process.Start("https://github.com/aa70027");
-        layout.Controls.Add(credit, 0, 6);
+        layout.Controls.Add(credit, 0, 7);
         version = new Label {Text = I18n.T("در حال بررسی آخرین نسخه از سایت…"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight};
         layout.Controls.Add(version, 0, 1);
+        var options = new TableLayoutPanel {Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2, Padding = new Padding(0, 8, 0, 8)};
+        options.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 120));
+        options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        options.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
+        options.RowStyles.Add(new RowStyle(SizeType.Absolute, 38)); options.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        options.Controls.Add(new Label {Text = I18n.T("مسیر نصب"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight}, 0, 0);
+        installPath = new TextBox {Text = Setup.Root, Dock = DockStyle.Fill, RightToLeft = RightToLeft.No};
+        options.Controls.Add(installPath, 1, 0);
+        browse = Button(I18n.T("انتخاب پوشه…"), () => {
+            using (var dialog = new FolderBrowserDialog {Description = I18n.T("پوشهٔ نصب برنامه را انتخاب کنید"), SelectedPath = installPath.Text})
+                if (dialog.ShowDialog(this) == DialogResult.OK) installPath.Text = dialog.SelectedPath;
+            return Task.FromResult(0);
+        });
+        options.Controls.Add(browse, 2, 0);
+        desktop = new CheckBox {Text = I18n.T("ایجاد میان‌بر روی دسکتاپ"), Checked = Setup.DesktopShortcut, AutoSize = true, Dock = DockStyle.Fill};
+        options.Controls.Add(desktop, 1, 1); options.SetColumnSpan(desktop, 2);
+        layout.Controls.Add(options, 0, 2);
         log = new RichTextBox {Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.White, BorderStyle = BorderStyle.None,
             Font = new Font("Segoe UI", 10), RightToLeft = RightToLeft.Yes};
-        layout.Controls.Add(log, 0, 2);
+        layout.Controls.Add(log, 0, 3);
         progress = new ProgressBar {Dock = DockStyle.Fill, Style = ProgressBarStyle.Blocks};
-        layout.Controls.Add(progress, 0, 3);
+        layout.Controls.Add(progress, 0, 4);
         status = new Label {Text = I18n.T("در حال بررسی…"), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleRight};
-        layout.Controls.Add(status, 0, 4);
+        layout.Controls.Add(status, 0, 5);
         var actions = new FlowLayoutPanel {Dock = DockStyle.Fill, WrapContents = false};
         install = Button(I18n.T("نصب / آپدیت"), async () => await Operate("install"));
         reinstall = Button(I18n.T("نصب مجدد"), async () => await Operate("reinstall"));
@@ -288,7 +357,7 @@ internal sealed class SetupWindow : Form
         exit = Button(I18n.T("خروج"), () => { Close(); return Task.FromResult(0); });
         launch = new CheckBox {Text = I18n.T("اجرای برنامه"), Checked = true, AutoSize = true, Margin = new Padding(8, 12, 0, 0)};
         actions.Controls.AddRange(new Control[] {install, reinstall, remove, rollback, exit, launch});
-        layout.Controls.Add(actions, 0, 5);
+        layout.Controls.Add(actions, 0, 6);
         Setup.Progress = (message, failed) => {
             if (IsDisposed) return;
             BeginInvoke((Action)(() => Write(message, failed)));
@@ -317,6 +386,7 @@ internal sealed class SetupWindow : Form
         reinstall.Enabled = remove.Enabled = available && Setup.Installed;
         rollback.Enabled = available && Setup.Previous;
         exit.Enabled = !busy;
+        installPath.Enabled = desktop.Enabled = browse.Enabled = available && !busy;
     }
 
     private void Write(string message, bool failed)
@@ -360,6 +430,8 @@ internal sealed class SetupWindow : Form
         status.Text = action == "remove" ? I18n.T("در حال حذف نصب…") : I18n.T("در حال نصب…");
         try
         {
+            if (action == "install" || action == "reinstall")
+            { Setup.Root = Setup.ValidateRoot(installPath.Text); Setup.DesktopShortcut = desktop.Checked; }
             await Task.Run(() => Setup.Operate(action));
             progress.Style = ProgressBarStyle.Blocks;
             progress.Value = 100;

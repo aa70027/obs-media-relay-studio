@@ -28,10 +28,23 @@ internal static class TestFeatures
                 Check(I18n.T("تنظیمات") == (language == "en" ? "Settings" : language == "ar" ? "الإعدادات" : "تنظیمات"), "translation: " + language);
             }
             I18n.Current = "en";
+            string lockedSource = Path.Combine(Settings.Folder, "locked-segment.ts"), queuedTarget = Path.Combine(Settings.Folder, "queued-segment.ts");
+            byte[] completeSegment = System.Text.Encoding.UTF8.GetBytes("completed segment must survive the Windows sharing lock");
+            File.WriteAllBytes(lockedSource, completeSegment);
+            using (var locked = File.Open(lockedSource, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                var releaseLock = System.Threading.Tasks.Task.Run(() => { System.Threading.Thread.Sleep(900); locked.Dispose(); });
+                Engine.MoveClosedSegment(lockedSource, queuedTarget);
+                releaseLock.GetAwaiter().GetResult();
+            }
+            Check(!File.Exists(lockedSource) && File.ReadAllBytes(queuedTarget).SequenceEqual(completeSegment), "completed segment survives a real Windows sharing lock without loss or modification");
             using (var obs = new ObsControl())
             {
                 obs.Refresh(settings).GetAwaiter().GetResult();
                 Check(obs.Connected && !obs.Streaming, "authenticated OBS v5 status");
+                for (int i = 0; i < 5; i++)
+                { System.Threading.Thread.Sleep(1100); obs.Refresh(settings).GetAwaiter().GetResult(); }
+                Check(obs.Connected, "repeated status polls reuse a live OBS connection");
                 obs.SetStreaming(settings, true).GetAwaiter().GetResult();
                 obs.SetStreaming(settings, true).GetAwaiter().GetResult();
                 Check(obs.Streaming, "OBS start and repeated start preserve active output");

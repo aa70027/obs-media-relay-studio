@@ -9,7 +9,7 @@ import sys
 import threading
 
 lock = threading.Lock()
-state = {"active": False, "starts": 0, "stops": 0}
+state = {"active": False, "starts": 0, "stops": 0, "connections": 0, "disconnects": 0, "clean_closes": 0}
 salt, challenge = "test-salt", "test-challenge"
 password = "fixture-password"
 
@@ -24,8 +24,6 @@ class Handler(socketserver.StreamRequestHandler):
         if len(header) != 2:
             raise EOFError
         opcode, size = header[0] & 15, header[1] & 127
-        if opcode == 8:
-            raise EOFError
         if size == 126:
             size = struct.unpack("!H", self.rfile.read(2))[0]
         elif size == 127:
@@ -36,6 +34,15 @@ class Handler(socketserver.StreamRequestHandler):
         raw = self.rfile.read(size)
         if mask:
             raw = bytes(value ^ mask[i % 4] for i, value in enumerate(raw))
+        if opcode == 8:
+            self.wfile.write(bytes([0x88,len(raw)])+raw);self.wfile.flush()
+            with lock:
+                state['clean_closes']+=1
+                Path(sys.argv[2]).write_text(json.dumps(state))
+            raise EOFError
+        if opcode in (9,10):
+            if opcode==9:self.wfile.write(bytes([0x8a,len(raw)])+raw);self.wfile.flush()
+            return self.receive()
         return json.loads(raw)
 
     def send(self, value):
@@ -56,6 +63,9 @@ class Handler(socketserver.StreamRequestHandler):
                     headers[name.lower()] = value.strip()
             accept = base64.b64encode(hashlib.sha1((headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
             self.wfile.write(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
+            with lock:
+                state['connections']+=1
+                Path(sys.argv[2]).write_text(json.dumps(state))
             self.send({"op": 0, "d": {"rpcVersion": 1, "authentication": {"salt": salt, "challenge": challenge}}})
             identify = self.receive()
             if identify["d"].get("authentication") != digest(digest(password + salt) + challenge):
@@ -79,6 +89,10 @@ class Handler(socketserver.StreamRequestHandler):
                 self.send({"op": 7, "d": {"requestId": request["requestId"], "requestStatus": {"result": True, "code": 100}, "responseData": response}})
         except (EOFError, ConnectionError, TimeoutError):
             pass
+        finally:
+            with lock:
+                state['disconnects']+=1
+                Path(sys.argv[2]).write_text(json.dumps(state))
 
 
 if __name__ == "__main__":

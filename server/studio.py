@@ -280,35 +280,64 @@ class Origin:
 
     def render(self, slot):
         seq, stamp, duration, inputs = slot
-        audio = ["-i", str(self.spool / inputs["audio"])] if "audio" in inputs else [
+        audio = ["-threads", "1", "-i", str(self.spool / inputs["audio"])] if "audio" in inputs else [
             "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
         last_frame = self.root / "last.jpg"
-        video = ["-i", str(self.spool / inputs["video"])] if "video" in inputs else (
+        video = ["-threads", "2", "-i", str(self.spool / inputs["video"])] if "video" in inputs else (
             ["-loop", "1", "-framerate", "25", "-i", str(last_frame)] if last_frame.exists()
             else ["-f", "lavfi", "-i", "color=c=0x121923:s=640x360:r=25"])
         seconds = str(duration)
-        audio_filter = "aresample=48000:async=1:first_pts=0,apad"
+        # A five-second slot is not an integer number of 1024-sample AAC frames.
+        # Use the same global frame grid for every slot and every rendition.
+        first_audio_frame = (stamp * 48000 + 512) // 1024
+        last_audio_frame = ((stamp + duration) * 48000 + 512) // 1024
+        audio_samples = (last_audio_frame - first_audio_frame) * 1024
+        audio_offset = (first_audio_frame * 1024 - stamp * 48000) / 48000
+        audio_duration = audio_samples / 48000
+        tempo = 1.0
+        if "audio" in inputs:
+            probe = str(Path(self.ffmpeg).with_name("ffprobe.exe" if str(self.ffmpeg).lower().endswith(".exe") else "ffprobe"))
+            measured = json.loads(subprocess.check_output([probe, "-v", "error", "-select_streams", "a:0",
+                "-show_entries", "stream=duration:format=duration", "-of", "json", str(self.spool / inputs["audio"])], timeout=10))
+            try:
+                actual = float(measured["streams"][0].get("duration") or measured["format"]["duration"])
+                if not 0 < actual <= duration + 2: raise ValueError("Invalid audio duration")
+                tempo = max(0.5, min(2.0, actual / audio_duration))
+            except (KeyError, IndexError, ValueError, TypeError) as error:
+                raise subprocess.SubprocessError("Audio timing unavailable") from error
+        audio_filter = (f"asetpts=PTS-STARTPTS,atempo={tempo:.9f},aresample=48000:first_pts=0,"
+                        f"apad,atrim=end_sample={audio_samples}")
         with tempfile.TemporaryDirectory(dir=self.root) as working:
             tmp = Path(working)
             mux = ["-muxdelay", "0", "-muxpreload", "0", "-mpegts_copyts", "1",
                    "-output_ts_offset", str(stamp), "-f", "mpegts"]
-            audio_encode = ["-c:a", "copy"] if "audio" in inputs else [
-                "-af", audio_filter, "-c:a", "aac", "-ac", "2", "-b:a", "112k"]
-            self.run_ffmpeg([*audio, "-vn", "-t", seconds, *audio_encode, *mux, str(tmp / "radio.ts")])
+            audio_encode = ["-af", audio_filter, "-c:a", "aac", "-ac", "2", "-b:a", "128k",
+                            "-bsf:a", "noise=drop=lt(pts\\,0)"]
+            audio_mux = [*mux]; audio_mux[audio_mux.index("-output_ts_offset") + 1] = f"{stamp + audio_offset:.6f}"
+            audio_command = [*audio, "-vn", "-filter_threads", "1", *audio_encode, *audio_mux, str(tmp / "radio.ts")]
             def variant(item):
                 name, (width, height, rate) = item
+                encode_threads = str(max(2, min(12, (os.cpu_count() or 2) // 4)))
                 vf = (f"fps=25,scale={width}:{height}:force_original_aspect_ratio=decrease,"
                       f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration={seconds}")
-                self.run_ffmpeg([*video, "-i", str(tmp / "radio.ts"), "-map", "0:v:0", "-map", "1:a:0",
+                self.run_ffmpeg([*video, "-map", "0:v:0", "-an",
                                  "-filter_threads", "1", "-vf", vf, "-t", seconds, "-c:v", "libx264",
-                                 "-threads", "2", "-preset", "veryfast", "-profile:v", "high", "-level", "4.1" if height > 720 else "3.1",
+                                 "-threads", encode_threads, "-preset", "veryfast", "-profile:v", "high", "-level", "4.1" if height > 720 else "3.1",
                                  "-pix_fmt", "yuv420p", "-g", "50", "-bf", "0", "-b:v", f"{rate}k", "-maxrate", f"{rate}k",
-                                 "-bufsize", f"{rate*2}k", "-c:a", "copy", *mux, str(tmp / f"{name}.ts")])
-            with ThreadPoolExecutor(max_workers=4) as workers:
+                                 "-bufsize", f"{rate*2}k", *mux, str(tmp / f"{name}.video.ts")])
+            with ThreadPoolExecutor(max_workers=5) as workers:
+                sound = workers.submit(self.run_ffmpeg, audio_command)
                 list(workers.map(variant, LEVELS.items()))
+                sound.result()
+            def combine(name):
+                self.run_ffmpeg(["-copyts", "-threads", "1", "-i", str(tmp / f"{name}.video.ts"),
+                    "-threads", "1", "-i", str(tmp / "radio.ts"), "-map", "0:v:0", "-map", "1:a:0", "-c", "copy",
+                    "-muxdelay", "0", "-muxpreload", "0", "-mpegts_copyts", "1", "-f", "mpegts", str(tmp / f"{name}.ts")])
+            with ThreadPoolExecutor(max_workers=4) as workers:
+                list(workers.map(combine, LEVELS))
             if "video" in inputs:
                 with suppress(subprocess.SubprocessError, OSError):
-                    self.run_ffmpeg(["-i", str(tmp / "360.ts"), "-an", "-q:v", "5",
+                    self.run_ffmpeg(["-threads", "1", "-i", str(tmp / "360.ts"), "-an", "-filter_threads", "1", "-vf", f"select=eq(n\\,{duration * 25 - 1})", "-frames:v", "1", "-q:v", "5",
                                      "-threads", "1", "-update", "1", str(tmp / "last.jpg")])
                     os.replace(tmp / "last.jpg", last_frame)
             with self.connection() as db:

@@ -1,6 +1,6 @@
 # OBS Media Relay Studio
 
-Latest Windows update: [1.3.0 — redesigned broadcast workspace](docs/WINDOWS-1.3.0.md). رابط جدید، وضعیت مستقل کانال‌ها و WebSocket اختیاری. واجهة جديدة وحالات مستقلة وتحكم WebSocket اختياري.
+Latest Windows update: [1.3.1 — installation choices and live OBS preview](docs/WINDOWS-1.3.1.md). مسیر نصب و میان‌بر اختیاری، اتصال پایدار و پیش‌نمایش مستقل OBS. مجلد تثبيت قابل للاختيار واتصال مستمر ومعاينة OBS مستقلة.
 
 [فارسی](#فارسی) · [English](#english) · [العربية](#العربية)
 

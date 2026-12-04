@@ -87,10 +87,10 @@ namespace Zrmm
             media.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48)); media.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
             var previewHost = new Panel {Dock = DockStyle.Fill, BackColor = Color.FromArgb(19, 34, 48)};
             preview = new PictureBox {Dock = DockStyle.Fill, BackColor = previewHost.BackColor, SizeMode = PictureBoxSizeMode.Zoom};
-            previewEmpty = new Label {Text = I18n.T("در انتظار اولین تصویر تأییدشده"), ForeColor = Color.FromArgb(168, 189, 205),
+            previewEmpty = new Label {Text = I18n.T("در انتظار تصویر ورودی OBS؛ ضبط و ارسال لازم نیست"), ForeColor = Color.FromArgb(168, 189, 205),
                 Dock = DockStyle.Bottom, Height = 30, TextAlign = ContentAlignment.MiddleCenter};
             previewHost.Controls.Add(preview); previewHost.Controls.Add(previewEmpty);
-            media.Controls.Add(Card(I18n.T("پیش‌نمایش تصویر ارسالی"), previewHost), 0, 0);
+            media.Controls.Add(Card(I18n.T("پیش‌نمایش ورودی OBS"), previewHost), 0, 0);
             var details = new TabControl {Dock = DockStyle.Fill};
             audio = TrackBox(); video = TrackBox();
             var audioDetails = new TabPage(I18n.T("صدا")) {Padding = new Padding(10)};

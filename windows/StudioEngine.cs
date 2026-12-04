@@ -90,6 +90,11 @@ namespace Zrmm
         private static readonly int[] VideoRates = {550, 1200, 2800, 5000};
         public readonly Track Audio = new Track("audio"), Video = new Track("video");
         public readonly string PreviewFile = Path.Combine(Settings.Folder, "preview.jpg");
+        private Process previewProcess;
+        private long obsInputTicks;
+        public volatile string PreviewError;
+        public DateTime? LastObsInput { get { long value = Interlocked.Read(ref obsInputTicks); return value == 0 ? (DateTime?)null : new DateTime(value, DateTimeKind.Utc); } }
+        public bool ObsReceiving { get { var time = LastObsInput; return NeedsObs && time.HasValue && (DateTime.UtcNow - time.Value).TotalSeconds < 8; } }
         private readonly HttpClient http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
             { Timeout = TimeSpan.FromSeconds(16) };
         private readonly object processLock = new object(), priorityLock = new object();
@@ -118,7 +123,6 @@ namespace Zrmm
         private volatile int networkKbps, audioKbps, clockOffset, responseMs;
         private volatile bool holdVideo;
         private int congestionCount, recoveryCount;
-        private DateTime lastPreview;
         private string selectedEncoder = "libx264";
         public string ClientId { get; private set; }
         public volatile string QualityReason = I18n.T("کیفیت آغازین");
@@ -267,6 +271,7 @@ namespace Zrmm
         public void BeginMonitoring()
         {
             if (Interlocked.Exchange(ref monitoring, 1) != 0) return;
+            Task.Run(() => MonitorPreview(diagnostics.Token));
             Task.Run(async () => {
                 string lastError = null;
                 while (!diagnostics.IsCancellationRequested)
@@ -439,7 +444,10 @@ namespace Zrmm
             if (run != null) run.Cancel();
             StopChildren();
             lock (processLock)
+            {
                 if (receiver != null) Kill(receiver);
+                if (previewProcess != null) Kill(previewProcess);
+            }
             lifetime.Dispose();
             Logs.Dispose();
         }
@@ -479,7 +487,7 @@ namespace Zrmm
                 if (Settings.AudioDelay < 0) delay = ",atrim=start=" +
                     (-Settings.AudioDelay / 1000.0).ToString(CultureInfo.InvariantCulture) + ",asetpts=PTS-STARTPTS";
                 encode = "-map 0:a:0 -vn -af " + Quote("aresample=48000:async=1000:first_pts=0" + delay +
-                    ",asetnsamples=n=12000:p=0,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.Peak_level") +
+                    ",asetnsamples=n=1024:p=0,astats=metadata=1:reset=12,ametadata=print:key=lavfi.astats.Overall.Peak_level") +
                     " -c:a aac -b:a 128k -ac 2";
             }
             if (video && Settings.VideoQuality == "Original") encode = "-map 0:v:0 -an -c:v copy";
@@ -641,12 +649,33 @@ namespace Zrmm
                 throw new InvalidDataException(I18n.T("فایل قطعه کامل نشده یا خالی است: ") + name);
             long bytes = new FileInfo(source).Length;
             string destination = Path.Combine(track.Queue, stamp + "-" + seconds + ".ts");
-            if (!File.Exists(destination)) File.Move(source, destination);
+            MoveClosedSegment(source, destination);
             track.CaptureError = null;
             Log(I18n.T("قطعه وارد صف شد: ") + Path.GetFileName(destination) + I18n.T("؛ ") +
                 bytes + I18n.T(" بایت."), "info", track.Name);
             if (track == Audio && Directory.EnumerateFiles(track.Queue, "*.ts").Take(3).Count() >= 3)
                 SetAudioPriority(true);
+        }
+
+        internal static void MoveClosedSegment(string source, string destination)
+        {
+            // FFmpeg can flush the CSV completion line immediately before Windows releases its file handle.
+            // Keep the completed segment intact while that short sharing lock clears.
+            var waiting = Stopwatch.StartNew();
+            while (true)
+            {
+                try
+                {
+                    if (!File.Exists(destination)) File.Move(source, destination);
+                    return;
+                }
+                catch (IOException error)
+                {
+                    int code = error.HResult & 0xffff;
+                    if ((code != 32 && code != 33) || waiting.ElapsedMilliseconds >= 3000) throw;
+                    Thread.Sleep(25);
+                }
+            }
         }
 
         private HttpRequestMessage Request(string route, HttpContent body)
@@ -803,7 +832,6 @@ namespace Zrmm
                             {
                                 networkKbps = networkKbps == 0 ? measured : (networkKbps * 2 + measured) / 3;
                                 Adapt(stopwatch.Elapsed.TotalSeconds > Settings.Seconds * 0.85 || track.Pending > 3);
-                                TryPreview(file);
                             }
                             else audioKbps = audioKbps == 0 ? measured : (audioKbps * 2 + measured) / 3;
                             Log(I18n.T("سرور دریافت را تأیید کرد: ") + file.Name + I18n.T("؛ ") +
@@ -830,27 +858,65 @@ namespace Zrmm
             }
         }
 
-        private void TryPreview(FileInfo file)
+        private void MonitorPreview(CancellationToken token)
         {
-            if ((DateTime.UtcNow - lastPreview).TotalSeconds < 5) return;
-            lastPreview = DateTime.UtcNow;
-            string input = PreviewFile + ".ts";
-            try { file.CopyTo(input, true); } catch (IOException) { return; }
-            Task.Run(() =>
+            string reported = null;
+            while (!token.IsCancellationRequested)
             {
+                if (!NeedsObs || Settings.ManageReceiver && !ReceiverListening)
+                { token.WaitHandle.WaitOne(500); continue; }
+                string input = Settings.InputUrl;
                 try
                 {
-                    bool success;
-                    ToolOutput("-hide_banner -loglevel error -y -i " + Quote(input) +
-                        " -frames:v 1 -vf scale=480:-2 " + Quote(PreviewFile + ".new.jpg"), 3500, out success);
-                    if (success)
+                    Settings.ValidateInput();
+                    Process process;
+                    lock (processLock)
                     {
-                        if (File.Exists(PreviewFile)) File.Replace(PreviewFile + ".new.jpg", PreviewFile, null);
-                        else File.Move(PreviewFile + ".new.jpg", PreviewFile);
+                        if (token.IsCancellationRequested) return;
+                        process = StartProcess(Ffmpeg, "-hide_banner -loglevel error -nostdin -y -rw_timeout 8000000 -i " + Quote(input) +
+                            " -map 0:v:0 -an -sn -dn -vf fps=1/5,scale=480:-2 -c:v mjpeg -q:v 4 -update 1 -atomic_writing 1 -progress pipe:2 -stats_period 1 " + Quote(PreviewFile), false);
+                        previewProcess = process; lifetime.Own(process);
+                    }
+                    using (process)
+                    {
+                        string lastError = null; long lastFrame = 0;
+                        process.OutputDataReceived += (s, e) => { };
+                        process.ErrorDataReceived += (s, e) => {
+                            string line = e.Data;
+                            if (String.IsNullOrEmpty(line)) return;
+                            long frame;
+                            if (line.StartsWith("frame=") && Int64.TryParse(line.Substring(6).Trim(), out frame))
+                            {
+                                if (frame > lastFrame)
+                                {
+                                    lastFrame = frame; Interlocked.Exchange(ref obsInputTicks, DateTime.UtcNow.Ticks);
+                                    PreviewError = null;
+                                }
+                            }
+                            else if (!line.Contains("=")) lastError = line.Length > 350 ? line.Substring(0, 350) : line;
+                        };
+                        process.BeginOutputReadLine(); process.BeginErrorReadLine();
+                        while (!process.HasExited && !token.IsCancellationRequested && NeedsObs && input == Settings.InputUrl)
+                            token.WaitHandle.WaitOne(250);
+                        if (!process.HasExited) Kill(process);
+                        process.WaitForExit();
+                        lock (processLock) if (previewProcess == process) previewProcess = null;
+                        if (!token.IsCancellationRequested && NeedsObs && input == Settings.InputUrl && process.ExitCode != 0)
+                            PreviewError = lastError ?? I18n.T("هنوز تصویری از OBS دریافت نشده است.");
+                    }
+                    if (PreviewError != null && PreviewError != reported) { reported = PreviewError; Log(PreviewError, "warning", "obs-preview"); }
+                    if (ObsReceiving) reported = null;
+                }
+                catch (Exception error)
+                {
+                    if (!token.IsCancellationRequested)
+                    {
+                        PreviewError = error.Message;
+                        if (reported != PreviewError) { reported = PreviewError; Log(PreviewError, "warning", "obs-preview"); }
                     }
                 }
-                catch (IOException) { }
-            });
+                token.WaitHandle.WaitOne(2000);
+            }
         }
 
         private object Pulse()

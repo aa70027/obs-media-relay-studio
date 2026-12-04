@@ -18,6 +18,8 @@ namespace Zrmm
         public volatile string Error;
         public volatile string Stage = "idle";
         private bool disposed;
+        private ClientWebSocket socket;
+        private Settings connection;
 
         private static string Hash(string value)
         { using (var sha = SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(value))); }
@@ -80,12 +82,18 @@ namespace Zrmm
             {
                 if (disposed) return;
                 settings.ValidateObs();
-                Stage = "connecting";
                 using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel))
-                using (var socket = new ClientWebSocket())
                 {
                     deadline.CancelAfter(6500);
                     var token = deadline.Token;
+                    if (socket != null && (socket.State != WebSocketState.Open || connection == null ||
+                        connection.ObsHost != settings.ObsHost || connection.ObsPort != settings.ObsPort || connection.ObsPassword != settings.ObsPassword))
+                        await CloseConnection().ConfigureAwait(false);
+                    if (socket == null)
+                    {
+                    Stage = "connecting";
+                    socket = new ClientWebSocket();
+                    socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(15);
                     await socket.ConnectAsync(new UriBuilder("ws", settings.ObsHost, settings.ObsPort).Uri, token).ConfigureAwait(false);
                     Stage = "authenticating";
                     var hello = await Receive(socket, token).ConfigureAwait(false);
@@ -100,6 +108,8 @@ namespace Zrmm
                     await Send(socket, new {op = 1, d = identity}, token).ConfigureAwait(false);
                     var identified = await Receive(socket, token).ConfigureAwait(false);
                     if (Convert.ToInt32(identified["op"]) != 2) throw new IOException(I18n.T("احراز هویت OBS انجام نشد."));
+                    connection = settings;
+                    }
                     Connected = true;
                     Stage = "connected";
                     var state = await Request(socket, "GetStreamStatus", token).ConfigureAwait(false);
@@ -115,11 +125,13 @@ namespace Zrmm
                     }
                     if (desired == true && Reconnecting) throw new IOException(I18n.T("OBS در حال اتصال مجدد است."));
                     Error = null;
-                    // Dispose closes this short-lived control connection; media remains independent.
+                    // Reuse the authenticated session for polls and commands; OBS no longer sees a disconnect on every poll.
                 }
             }
             catch (Exception error)
             {
+                var failed = socket; socket = null; connection = null;
+                if (failed != null) { failed.Abort(); failed.Dispose(); }
                 Connected = false;
                 var socketError = error as WebSocketException;
                 string detail = error.InnerException == null ? error.Message : error.InnerException.Message;
@@ -136,7 +148,29 @@ namespace Zrmm
             Streaming = Convert.ToBoolean(state["outputActive"]);
             Reconnecting = state.ContainsKey("outputReconnecting") && Convert.ToBoolean(state["outputReconnecting"]);
         }
-        public void Reset() { Connected = Streaming = Reconnecting = false; Error = null; Stage = "idle"; }
-        public void Dispose() { disposed = true; }
+        private async Task CloseConnection()
+        {
+            var previous = socket; socket = null; connection = null; Connected = false;
+            if (previous == null) return;
+            try
+            {
+                using (var deadline = new CancellationTokenSource(1000))
+                    if (previous.State == WebSocketState.Open || previous.State == WebSocketState.CloseReceived)
+                        await previous.CloseAsync(WebSocketCloseStatus.NormalClosure, "ZRMM Studio", deadline.Token).ConfigureAwait(false);
+            }
+            catch (Exception) { }
+            finally { previous.Dispose(); }
+        }
+        public async Task Disconnect()
+        {
+            await gate.WaitAsync().ConfigureAwait(false);
+            try { await CloseConnection().ConfigureAwait(false); Streaming = Reconnecting = false; Error = null; Stage = "idle"; }
+            finally { gate.Release(); }
+        }
+        public void Dispose()
+        {
+            disposed = true;
+            var closing = Disconnect();
+        }
     }
 }

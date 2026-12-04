@@ -23,6 +23,12 @@ internal static class TestCapture
                 "-g 25 -bf 0 -c:a aac -f flv " + settings.InputUrl;
             string recorded = args.Length > 3 ? "-hide_banner -loglevel error -stream_loop -1 -re -i " + Engine.Quote(args[3]) + " -c copy -f flv " + settings.InputUrl : generated;
             publisher = Process.Start(new ProcessStartInfo(Engine.Ffmpeg, recorded) {UseShellExecute = false, CreateNoWindow = true});
+            engine.BeginMonitoring();
+            var previewDeadline = DateTime.UtcNow.AddSeconds(35);
+            while (DateTime.UtcNow < previewDeadline && (!engine.ObsReceiving || !File.Exists(engine.PreviewFile))) Thread.Sleep(250);
+            if (!engine.ObsReceiving || !File.Exists(engine.PreviewFile) || engine.Running || engine.Audio.LastAck.HasValue || engine.Video.LastAck.HasValue)
+                throw new Exception("OBS preview must work before any capture/upload session: " + engine.PreviewError);
+            Console.WriteLine("PASS: live OBS input and preview while capture/upload is stopped.");
             engine.Start(new List<string>());
             var deadline = DateTime.UtcNow.AddSeconds(40);
             while (DateTime.UtcNow < deadline)

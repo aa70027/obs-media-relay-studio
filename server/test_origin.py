@@ -34,10 +34,10 @@ def test(ffmpeg, ffprobe):
             with urlopen(base + path, timeout=15) as response:
                 return response.read()
 
-        def media(source, kind):
+        def media(source, kind, seconds=5):
             path = root / f"{kind}.ts"
             args = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-threads", "2"] if kind == "video" else ["-c:a", "aac"]
-            app.run_ffmpeg(["-f", "lavfi", "-i", source, "-t", "5", *args, "-f", "mpegts", str(path)])
+            app.run_ffmpeg(["-f", "lavfi", "-i", source, "-t", str(seconds), *args, "-f", "mpegts", str(path)])
             return path.read_bytes()
 
         def upload(track, stamp, content):
@@ -108,6 +108,18 @@ def test(ffmpeg, ffprobe):
                     counters[pid] = value
             assert len(get(f"/media/radio-{start + 5}.ts")) > 10000
             assert json.loads(get("/api/status"))["frozen"] is False
+            previous = start + 10
+            for offset, actual_seconds in ((15, 4.85), (20, 5.15)):
+                stamp = start + offset
+                jittered = media("sine=frequency=770:sample_rate=48000", "audio", actual_seconds)
+                assert upload("audio", stamp, jittered)["accepted"]
+                assert upload("video", stamp, video)["accepted"]
+                app.render(app.next_slot())
+                first, second = packets(previous, "a"), packets(stamp, "a")
+                delta = float(second[0]["pts_time"]) - float(first[-1]["pts_time"])
+                assert 0.020 <= delta <= 0.023, ("AAC grid boundary with capture jitter", actual_seconds, delta)
+                previous = stamp
+            print("PASS: short/long captured audio is fitted to the global AAC frame grid without boundary gaps or duplicated priming packets")
             print("PASS: authorization, 120-second default, expiration, retries, HLS levels, audio during freeze, late video, synchronized recovery")
         finally:
             server.shutdown()

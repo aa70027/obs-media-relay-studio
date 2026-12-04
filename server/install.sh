@@ -7,7 +7,7 @@ release_dir="${1:-$source_dir/releases}"
 nginx_site="${ZRMM_NGINX_SITE:-/etc/nginx/sites-enabled/zrmm}"
 
 test "$(id -u)" = 0
-for tool in ffmpeg python3 php nginx systemctl curl; do
+for tool in ffmpeg ffprobe python3 php nginx systemctl curl; do
     command -v "$tool" >/dev/null
 done
 test -f "$site_dir/live/radio.php"

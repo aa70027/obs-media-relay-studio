@@ -22,6 +22,10 @@ internal static class TestRemoteObs
             var type = typeof(StudioForm);
             ((System.Windows.Forms.Timer)type.GetField("timer", flags).GetValue(form)).Stop();
             type.GetField("detected", flags).SetValue(form, true);
+            int result = 1;
+            using (var loop = new ApplicationContext())
+            {
+            form.BeginInvoke((Action)(async () => {
             try
             {
                 for (int i = 0; i < 5; i++)
@@ -29,21 +33,31 @@ internal static class TestRemoteObs
                     if (i == 4) ((Settings)type.GetField("settings", flags).GetValue(form)).ObsPassword = "wrong";
                     type.GetField("lastPoll", flags).SetValue(form, DateTime.MinValue);
                     var task = (Task)type.GetMethod("PollRemote", flags).Invoke(form, null);
-                    var deadline = DateTime.UtcNow.AddSeconds(12);
-                    while (!task.IsCompleted && DateTime.UtcNow < deadline) { Application.DoEvents(); Thread.Sleep(10); }
-                    if (!task.IsCompleted) throw new Exception("Remote OBS command timed out");
-                    task.GetAwaiter().GetResult();
+                    var deadline = DateTime.UtcNow.AddSeconds(20);
+                    await Task.WhenAny(task, Task.Delay(20000));
+                    if (!task.IsCompleted)
+                    {
+                        int threads, ports; ThreadPool.GetAvailableThreads(out threads, out ports);
+                        throw new Exception("Remote OBS command timed out at step " + i + "; task=" + task.Status + "; polling=" +
+                            type.GetField("polling", flags).GetValue(form) + "; obs=" + ((ObsControl)type.GetField("obsClient", flags).GetValue(form)).Stage + "; available threads=" + threads);
+                    }
+                    await task;
                     while ((bool)type.GetField("controllingObs", flags).GetValue(form) && DateTime.UtcNow < deadline)
-                    { Application.DoEvents(); Thread.Sleep(10); }
+                    { await Task.Delay(10); }
                     var obs = (ObsControl)type.GetField("obsClient", flags).GetValue(form);
                     if (i < 4 && (!obs.Connected || obs.Streaming != (i < 2))) throw new Exception("OBS state did not follow command");
                     if (i == 4 && obs.Error == null) throw new Exception("OBS authentication error missing");
+                    Console.WriteLine("PASS: remote command step " + i + ", OBS stage " + obs.Stage);
                 }
                 Console.WriteLine("PASS: web commands control OBS and remain successful for the sender when optional OBS authentication fails");
-                return 0;
+                result = 0;
             }
-            catch (Exception error) { Console.Error.WriteLine(error); return 1; }
-            finally { type.GetMethod("Exit", flags).Invoke(form, null); }
+            catch (Exception error) { Console.Error.WriteLine(error); result = 1; }
+            finally { type.GetMethod("Exit", flags).Invoke(form, null); loop.ExitThread(); }
+            }));
+            Application.Run(loop);
+            }
+            return result;
         }
     }
 }
