@@ -53,6 +53,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows application build failed' }
 $runtimeConfig = '<?xml version="1.0"?><configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8"/></startup></configuration>'
 [IO.File]::WriteAllText($app + '.config', $runtimeConfig)
 Copy-Item -LiteralPath (Join-Path $FfmpegDirectory 'ffmpeg.exe') -Destination $bin -Force
+Copy-Item -LiteralPath (Join-Path $FfmpegDirectory 'ffprobe.exe') -Destination $bin -Force
 Copy-Item -LiteralPath (Join-Path $MediaMtxDirectory 'mediamtx.exe') -Destination $bin -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'mediamtx.yml') -Destination $bin -Force
 foreach ($folder in @((Split-Path $FfmpegDirectory -Parent), $MediaMtxDirectory)) {
@@ -63,7 +64,7 @@ foreach ($folder in @((Split-Path $FfmpegDirectory -Parent), $MediaMtxDirectory)
     }
 }
 $zip = Join-Path $build 'payload.zip'
-Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force -CompressionLevel Optimal
+Compress-Archive -LiteralPath $app,($app + '.config'),$bin -DestinationPath $zip -Force -CompressionLevel Optimal
 $filename = "ZRMM-Studio-$Version-Setup.exe"
 $installer = Join-Path $dist $filename
 $managedInstaller = Join-Path $build 'ZRMM-Studio-Setup-Managed.exe'

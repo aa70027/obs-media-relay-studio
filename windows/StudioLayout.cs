@@ -153,6 +153,10 @@ namespace Zrmm
             Row(receiverFields, I18n.T("مسیر RTMP محلی"), obsPath); Row(receiverFields, I18n.T("مقصد RTMP برای OBS"), ingestPreview);
             Row(receiverFields, I18n.T("ورودی با گیرندهٔ خارجی"), ingest);
             SettingsHelp(receiverFields, I18n.T("پورت لینک RTMP باید با پورت گیرنده یکی باشد. در OBS همین مقصد را با Stream Key خالی وارد کنید. پورت WebSocket جداست."));
+            autoLaunchObs = new CheckBox {Text = I18n.T("اجرای OBS در پس‌زمینه اگر بسته باشد"), Checked = settings.AutoLaunchObs, AutoSize = true};
+            obsExecutable = Input(settings.ObsExecutable);
+            Row(receiverFields, I18n.T("اجرای خودکار OBS"), autoLaunchObs);
+            Row(receiverFields, I18n.T("مسیر فایل OBS؛ خالی یعنی تشخیص خودکار"), obsExecutable, 48);
             receiverPort.ValueChanged += (s, e) => UpdateIngestPreview(); obsPath.TextChanged += (s, e) => UpdateIngestPreview();
             manageReceiver.CheckedChanged += (s, e) => UpdateIngestPreview(); ingest.TextChanged += (s, e) => UpdateIngestPreview();
             obsControl = new CheckBox {Text = I18n.T("کنترل خودکار استریم OBS"), Checked = settings.ObsControl, AutoSize = true};
@@ -188,7 +192,8 @@ namespace Zrmm
             logFilter.Items.AddRange(new[] {I18n.T("همهٔ رویدادها"), I18n.T("خطاها"), I18n.T("هشدارها")}); logFilter.SelectedIndex = 0;
             logFilter.SelectedIndexChanged += (s, e) => logRevision = -1;
             logTools.Controls.AddRange(new Control[] {logFilter, ButtonOf(I18n.T("خروجی فایل"), 130, (s, e) => ExportLogs()),
-                ButtonOf(I18n.T("پوشهٔ لاگ"), 130, (s, e) => Process.Start("explorer.exe", Engine.Quote(Settings.Folder)))});
+                ButtonOf(I18n.T("پوشهٔ لاگ"), 130, (s, e) => Process.Start("explorer.exe", Engine.Quote(engine.Logs.Folder))),
+                ButtonOf(I18n.T("پاک‌کردن سوابق"), 145, (s, e) => ClearLogs())});
             logTable = new DataGridView {Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
                 RowHeadersVisible = false, BackgroundColor = Color.White, BorderStyle = BorderStyle.None, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCells, AllowUserToResizeRows = false};

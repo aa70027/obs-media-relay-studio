@@ -18,6 +18,8 @@ namespace Zrmm
         public bool RunAtLogin = true;
         public string VideoQuality = "Auto";
         public bool ObsControl = false, ManageReceiver = true;
+        public bool AutoLaunchObs = true;
+        public string ObsExecutable = "";
         public string ObsHost = "127.0.0.1", ObsPassword = "", ObsPath = "program";
         public int ObsPort = 4455, ReceiverPort = 1935;
         public string IngestUrl = "rtmp://127.0.0.1:1935/program";

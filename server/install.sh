@@ -76,7 +76,7 @@ PY
 chown root:www-data "$(dirname "$site_dir")/secure/studio-control.json"
 install -d -m 0755 /opt/zrmm-studio
 install -d -o zrmm-studio -g zrmm-studio -m 0750 /var/lib/zrmm-studio/releases
-install -m 0644 "$source_dir"/{studio.py,transport.py,traffic.py,player.html,player.js,control.html,style.css,site-monitor.js,radio-player.js,radio-player.css,traffic.js,traffic.css} /opt/zrmm-studio/
+install -m 0644 "$source_dir"/{studio.py,timeline.py,transport.py,traffic.py,player.html,player.js,control.html,style.css,site-monitor.js,radio-player.js,radio-player.css,traffic.js,traffic.css} /opt/zrmm-studio/
 install -m 0644 "$source_dir/zrmm-studio.service" /etc/systemd/system/
 install -m 0644 "$release_dir"/ZRMM-Studio-*-Setup.exe /var/lib/zrmm-studio/releases/
 install -m 0644 "$release_dir/latest.json" /var/lib/zrmm-studio/releases/

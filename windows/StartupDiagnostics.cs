@@ -11,6 +11,19 @@ namespace Zrmm
         private static string component;
         private static bool interactive;
 
+        private static string LogFolder
+        {
+            get { return component == "Setup" ? Path.GetTempPath() : Path.Combine(
+                Environment.GetEnvironmentVariable("ZRMM_STUDIO_DATA") ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZRMM Studio"), "log"); }
+        }
+
+        internal static void Clear()
+        {
+            lock (Gate)
+                if (component != "Setup") File.WriteAllText(Path.Combine(LogFolder, "startup.log"), "");
+        }
+
         internal static void Initialize(string name, bool showErrors)
         {
             component = name;
@@ -30,9 +43,7 @@ namespace Zrmm
         {
             try
             {
-                string folder = component == "Setup" ? Path.GetTempPath() :
-                    (Environment.GetEnvironmentVariable("ZRMM_STUDIO_DATA") ?? Path.Combine(
-                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZRMM Studio"));
+                string folder = LogFolder;
                 Directory.CreateDirectory(folder);
                 File.AppendAllText(Path.Combine(folder, component == "Setup" ? "ZRMM-Studio-Setup.log" : "startup.log"),
                     DateTime.Now.ToString("s") + " MANAGED " + Assembly.GetExecutingAssembly().GetName().Version +
@@ -44,9 +55,7 @@ namespace Zrmm
         internal static void Report(Exception error)
         {
             string filename = component == "Setup" ? "ZRMM-Studio-Setup.log" : "startup.log";
-            string folder = component == "Setup" ? Path.GetTempPath() :
-                (Environment.GetEnvironmentVariable("ZRMM_STUDIO_DATA") ?? Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZRMM Studio"));
+            string folder = LogFolder;
             string path = Path.Combine(folder, filename);
             string details = DateTime.Now.ToString("s") + " FATAL " + component + " " +
                 Assembly.GetExecutingAssembly().GetName().Version + " | " + Environment.OSVersion +

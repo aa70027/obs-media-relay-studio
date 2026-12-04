@@ -1386,5 +1386,33 @@
   "ایجاد میان‌بر روی دسکتاپ": [
     "Create a desktop shortcut",
     "إنشاء اختصار على سطح المكتب"
+  ],
+  "سوابق محلی پاک شد؛ سوابق سرور حفظ می‌شود.": [
+    "Local history cleared. Server history is retained.",
+    "تم مسح السجل المحلي مع الاحتفاظ بسجل الخادم."
+  ],
+  "اجرای OBS در پس‌زمینه اگر بسته باشد": [
+    "Launch OBS in the background when closed",
+    "تشغيل OBS في الخلفية إذا كان مغلقًا"
+  ],
+  "اجرای خودکار OBS": [
+    "Launch OBS automatically",
+    "تشغيل OBS تلقائيًا"
+  ],
+  "مسیر فایل OBS؛ خالی یعنی تشخیص خودکار": [
+    "OBS executable path; empty for automatic detection",
+    "مسار ملف OBS؛ اتركه فارغًا للاكتشاف التلقائي"
+  ],
+  "پاک‌کردن سوابق": [
+    "Clear history",
+    "مسح السجل"
+  ],
+  "OBS پیدا نشد؛ مسیر فایل اجرایی را در تنظیمات وارد کنید.": [
+    "OBS was not found. Set its executable path in settings.",
+    "لم يتم العثور على OBS. حدد مسار الملف التنفيذي في الإعدادات."
+  ],
+  "OBS در پس‌زمینه اجرا شد.": [
+    "OBS launched in the background.",
+    "تم تشغيل OBS في الخلفية."
   ]
 }

@@ -45,12 +45,29 @@ namespace Zrmm
         public int Revision { get { lock (gate) return revision; } }
         public int PendingCount { get { lock (gate) return pending.Count; } }
         public int ErrorCount { get { lock (gate) return errors.Count; } }
+        public string Folder { get { return folder; } }
 
         public StudioLogs(string folder, Func<string> secret)
         {
-            this.folder = folder;
+            this.folder = Path.Combine(folder, "log");
             this.secret = secret;
-            Directory.CreateDirectory(folder);
+            Directory.CreateDirectory(this.folder);
+            foreach (string name in new[] {"recent-logs.json", "pending-errors.json", "error-logs.json", "studio.log", "errors.log", "startup.log"})
+            {
+                string old = Path.Combine(folder, name), target = Path.Combine(this.folder, name);
+                if (!File.Exists(old)) continue;
+                if (!File.Exists(target)) File.Move(old, target);
+                else
+                {
+                    if (name.EndsWith(".json", StringComparison.Ordinal))
+                        WriteAtomic(target, new JavaScriptSerializer {MaxJsonLength = 16777216}.Serialize(
+                            Read(old).Concat(Read(target)).GroupBy(entry => entry.id).Select(group => group.Last())
+                            .OrderBy(entry => entry.time).Reverse().Take(name == "recent-logs.json" ? Capacity : ErrorCapacity).Reverse().ToArray()));
+                    else File.AppendAllText(target, File.ReadAllText(old));
+                    File.Delete(old);
+                }
+            }
+            folder = this.folder;
             recentFile = Path.Combine(folder, "recent-logs.json");
             pendingFile = Path.Combine(folder, "pending-errors.json");
             errorFile = Path.Combine(folder, "error-logs.json");
@@ -65,6 +82,7 @@ namespace Zrmm
                 var lines = new Queue<string>();
                 foreach (string line in File.ReadLines(Path.Combine(folder, "studio.log")))
                 {
+                    if (String.IsNullOrWhiteSpace(line)) continue;
                     lines.Enqueue(line);
                     if (lines.Count > Capacity) lines.Dequeue();
                 }
@@ -132,6 +150,18 @@ namespace Zrmm
 
         public StudioLogEntry[] Errors()
         { lock (gate) return errors.AsEnumerable().Reverse().ToArray(); }
+
+        public void Clear()
+        {
+            lock (gate)
+            {
+                recent.Clear(); pending.Clear(); errors.Clear();
+                revision++; dirty = true;
+                Persist();
+                File.WriteAllText(Path.Combine(folder, "startup.log"), "");
+                if (StorageError != null) throw new IOException(StorageError);
+            }
+        }
 
         public void Acknowledge(IEnumerable<string> ids)
         {

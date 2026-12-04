@@ -1,6 +1,6 @@
 # OBS Media Relay Studio
 
-Latest Windows update: [1.3.1 — installation choices and live OBS preview](docs/WINDOWS-1.3.1.md). مسیر نصب و میان‌بر اختیاری، اتصال پایدار و پیش‌نمایش مستقل OBS. مجلد تثبيت قابل للاختيار واتصال مستمر ومعاينة OBS مستقلة.
+Latest Windows update: [1.3.2 — real media timing, OBS launch and log management](docs/WINDOWS-1.3.2.md). زمان‌بندی واقعی صدا و تصویر، اجرای پس‌زمینهٔ OBS و مدیریت لاگ‌ها. توقيت الوسائط الفعلي وتشغيل OBS وإدارة السجلات.
 
 [فارسی](#فارسی) · [English](#english) · [العربية](#العربية)
 

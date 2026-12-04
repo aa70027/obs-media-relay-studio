@@ -7,6 +7,7 @@ import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -20,6 +21,7 @@ import uuid
 from urllib.parse import urlsplit
 from transport import continue_transport
 from traffic import TrafficMeter
+from timeline import prepare as prepare_timeline
 
 
 LEVELS = {"1080": (1920, 1080, 5000), "720": (1280, 720, 2800), "480": (854, 480, 1200), "360": (640, 360, 550)}
@@ -61,6 +63,11 @@ class Origin:
                 db.execute("ALTER TABLE published ADD COLUMN discontinuity INTEGER NOT NULL DEFAULT 1")
             if "transport" not in columns:
                 db.execute("ALTER TABLE published ADD COLUMN transport INTEGER NOT NULL DEFAULT 1")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(uploads)")}
+            if "timing" not in columns:
+                db.execute("ALTER TABLE uploads ADD COLUMN timing INTEGER NOT NULL DEFAULT 1")
+                db.execute("ALTER TABLE uploads ADD COLUMN target INTEGER NOT NULL DEFAULT 5")
+            db.execute("CREATE INDEX IF NOT EXISTS uploads_interval ON uploads(track,stamp,duration)")
         self.target_duration = 5
         self.traffic = TrafficMeter(self.db)
         self.write_playlists()
@@ -141,7 +148,7 @@ class Origin:
         self.record_errors([entry])
         print(f"{source}: {entry['message']}", flush=True)
 
-    def store(self, track, stamp, duration, content):
+    def store(self, track, stamp, duration, content, timing=1, target=5):
         now = int(time.time())
         if stamp <= now - self.buffer() - 30:
             return {"accepted": False, "reason": "expired"}
@@ -156,11 +163,13 @@ class Origin:
                     return {"accepted": True, "duplicate": True}
                 raise ValueError("Different segment already received for this slot")
             row = db.execute("SELECT MAX(stamp + duration) FROM published").fetchone()
-            if row[0] is not None and stamp < row[0]:
+            if row[0] is not None and (stamp + duration <= row[0] + 0.000001 if timing == 2 else stamp < row[0]):
                 return {"accepted": False, "reason": "published"}
             atomic(self.spool / filename, content)
-            db.execute("INSERT INTO uploads VALUES (?, ?, ?, ?, ?, ?)",
-                       (track, stamp, duration, filename, digest, now))
+            db.execute("INSERT INTO uploads(track,stamp,duration,filename,digest,received,timing,target) VALUES (?,?,?,?,?,?,?,?)",
+                       (track, stamp, duration, filename, digest, now, timing, target))
+            if timing == 2:
+                db.execute("INSERT OR REPLACE INTO settings VALUES ('timeline_target',?)", (json.dumps(target),))
         self.traffic.segment(track, len(content), duration)
         return {"accepted": True}
 
@@ -255,6 +264,8 @@ class Origin:
         return result
 
     def next_slot(self):
+        if self.get("timeline_target", None) is not None:
+            return self.next_timed_slot()
         cutoff = int(time.time()) - self.buffer()
         with self.connection() as db:
             previous = db.execute("SELECT seq,stamp,duration FROM published ORDER BY seq DESC LIMIT 1").fetchone()
@@ -274,16 +285,59 @@ class Origin:
                                       (stamp, duration)))
         return (previous[0] + 1 if previous else 0, stamp, duration, sources)
 
+    def next_timed_slot(self):
+        cutoff = time.time() - self.buffer()
+        target = self.get("timeline_target", 5)
+        with self.connection() as db:
+            previous = db.execute("SELECT seq,stamp,duration FROM published ORDER BY seq DESC LIMIT 1").fetchone()
+            start = previous[1] + previous[2] if previous else cutoff - 120
+            if previous and cutoff - start > 30:
+                # Resume at the current buffered deadline after a slow worker/restart, not minutes behind live.
+                start = math.floor((cutoff - target) / target) * target
+            available = db.execute("SELECT MIN(stamp) FROM uploads WHERE stamp+duration>? AND stamp<?",
+                                   (start + 0.000001, cutoff)).fetchone()[0]
+            if available is None:
+                return None
+            # Keep short outages on the same grid, but don't manufacture hours of silent playback.
+            if not previous or available - start > 30:
+                start = math.floor(max(start, available) / target) * target
+                if previous: start = max(start, previous[1] + previous[2])
+            if start + target > cutoff:
+                return None
+            rows = db.execute("SELECT track,stamp,duration,filename FROM uploads WHERE stamp<? AND stamp+duration>? ORDER BY stamp",
+                              (start + target - 0.000001, start + 0.000001)).fetchall()
+        sources = {}
+        for track in TRACKS:
+            cursor = float(start)
+            pieces = []
+            for kind, stamp, duration, filename in rows:
+                if kind != track: continue
+                begin, end = max(cursor, stamp, start), min(start + target, stamp + duration)
+                if end - begin <= 0.000001: continue
+                pieces.append({"filename": filename, "offset": begin - stamp, "at": begin - start, "duration": end - begin})
+                cursor = end
+            if pieces: sources[track] = pieces
+        return (previous[0] + 1 if previous else 0, int(start), target, sources)
+
     def run_ffmpeg(self, args):
         subprocess.run([self.ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", *args],
                        timeout=75, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
     def render(self, slot):
+        seq, stamp, duration, sources = slot
+        if any(isinstance(value, list) for value in sources.values()):
+            with tempfile.TemporaryDirectory(dir=self.root) as working:
+                inputs = prepare_timeline(self, Path(working), duration, sources)
+                return self.render_fixed((seq, stamp, duration, inputs), timed=True)
+        return self.render_fixed(slot)
+
+    def render_fixed(self, slot, timed=False):
         seq, stamp, duration, inputs = slot
         audio = ["-threads", "1", "-i", str(self.spool / inputs["audio"])] if "audio" in inputs else [
             "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
         last_frame = self.root / "last.jpg"
-        video = ["-threads", "2", "-i", str(self.spool / inputs["video"])] if "video" in inputs else (
+        timed_video = inputs.get("video") if isinstance(inputs.get("video"), dict) else None
+        video = timed_video["inputs"] if timed_video else ["-threads", "2", "-i", str(self.spool / inputs["video"])] if "video" in inputs else (
             ["-loop", "1", "-framerate", "25", "-i", str(last_frame)] if last_frame.exists()
             else ["-f", "lavfi", "-i", "color=c=0x121923:s=640x360:r=25"])
         seconds = str(duration)
@@ -295,7 +349,7 @@ class Origin:
         audio_offset = (first_audio_frame * 1024 - stamp * 48000) / 48000
         audio_duration = audio_samples / 48000
         tempo = 1.0
-        if "audio" in inputs:
+        if "audio" in inputs and not timed:
             probe = str(Path(self.ffmpeg).with_name("ffprobe.exe" if str(self.ffmpeg).lower().endswith(".exe") else "ffprobe"))
             measured = json.loads(subprocess.check_output([probe, "-v", "error", "-select_streams", "a:0",
                 "-show_entries", "stream=duration:format=duration", "-of", "json", str(self.spool / inputs["audio"])], timeout=10))
@@ -305,8 +359,13 @@ class Origin:
                 tempo = max(0.5, min(2.0, actual / audio_duration))
             except (KeyError, IndexError, ValueError, TypeError) as error:
                 raise subprocess.SubprocessError("Audio timing unavailable") from error
-        audio_filter = (f"asetpts=PTS-STARTPTS,atempo={tempo:.9f},aresample=48000:first_pts=0,"
-                        f"apad,atrim=end_sample={audio_samples}")
+        if timed and "audio" in inputs:
+            # Preserve natural speed; only adjust the sub-frame AAC grid offset.
+            audio_filter = f"atrim=start={max(0, audio_offset):.9f},asetpts=PTS-STARTPTS,aresample=48000:first_pts=0,"
+            if audio_offset < 0: audio_filter += f"adelay={round(-audio_offset * 48000)}S:all=1,"
+        else:
+            audio_filter = f"asetpts=PTS-STARTPTS,atempo={tempo:.9f},aresample=48000:first_pts=0,"
+        audio_filter += (f"apad,atrim=end_sample={audio_samples}")
         with tempfile.TemporaryDirectory(dir=self.root) as working:
             tmp = Path(working)
             mux = ["-muxdelay", "0", "-muxpreload", "0", "-mpegts_copyts", "1",
@@ -320,8 +379,11 @@ class Origin:
                 encode_threads = str(max(2, min(12, (os.cpu_count() or 2) // 4)))
                 vf = (f"fps=25,scale={width}:{height}:force_original_aspect_ratio=decrease,"
                       f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,tpad=stop_mode=clone:stop_duration={seconds}")
-                self.run_ffmpeg([*video, "-map", "0:v:0", "-an",
-                                 "-filter_threads", "1", "-vf", vf, "-t", seconds, "-c:v", "libx264",
+                filter_threads = str(max(1, min(4, (os.cpu_count() or 2) // 16)))
+                filters = ["-filter_complex_threads", filter_threads, "-filter_complex",
+                           timed_video["filter"].replace("__WIDTH__", str(width)).replace("__HEIGHT__", str(height)),
+                           "-map", "[out]"] if timed_video else ["-map", "0:v:0", "-filter_threads", "1", "-vf", vf]
+                self.run_ffmpeg([*video, *filters, "-an", "-t", seconds, "-c:v", "libx264",
                                  "-threads", encode_threads, "-preset", "veryfast", "-profile:v", "high", "-level", "4.1" if height > 720 else "3.1",
                                  "-pix_fmt", "yuv420p", "-g", "50", "-bf", "0", "-b:v", f"{rate}k", "-maxrate", f"{rate}k",
                                  "-bufsize", f"{rate*2}k", *mux, str(tmp / f"{name}.video.ts")])
@@ -333,13 +395,16 @@ class Origin:
                 self.run_ffmpeg(["-copyts", "-threads", "1", "-i", str(tmp / f"{name}.video.ts"),
                     "-threads", "1", "-i", str(tmp / "radio.ts"), "-map", "0:v:0", "-map", "1:a:0", "-c", "copy",
                     "-muxdelay", "0", "-muxpreload", "0", "-mpegts_copyts", "1", "-f", "mpegts", str(tmp / f"{name}.ts")])
-            with ThreadPoolExecutor(max_workers=4) as workers:
-                list(workers.map(combine, LEVELS))
-            if "video" in inputs:
+            def save_last_frame():
+                if "video" not in inputs: return
                 with suppress(subprocess.SubprocessError, OSError):
-                    self.run_ffmpeg(["-threads", "1", "-i", str(tmp / "360.ts"), "-an", "-filter_threads", "1", "-vf", f"select=eq(n\\,{duration * 25 - 1})", "-frames:v", "1", "-q:v", "5",
+                    self.run_ffmpeg(["-threads", "1", "-i", str(tmp / "360.video.ts"), "-an", "-filter_threads", "1", "-vf", f"select=eq(n\\,{duration * 25 - 1})", "-frames:v", "1", "-q:v", "5",
                                      "-threads", "1", "-update", "1", str(tmp / "last.jpg")])
                     os.replace(tmp / "last.jpg", last_frame)
+            with ThreadPoolExecutor(max_workers=5) as workers:
+                picture = workers.submit(save_last_frame)
+                list(workers.map(combine, LEVELS))
+                picture.result()
             with self.connection() as db:
                 previous = db.execute("SELECT stamp,duration,transport FROM published ORDER BY seq DESC LIMIT 1").fetchone()
             continuous = bool(previous and previous[0] + previous[1] == stamp and previous[2] == 2)
@@ -370,7 +435,9 @@ class Origin:
                     except subprocess.SubprocessError as exc:
                         # Invalid source media must not block every later slot.
                         with self.connection() as db:
-                            db.execute("DELETE FROM uploads WHERE stamp=?", (slot[1],))
+                            for source in slot[3].values():
+                                names = [item["filename"] for item in source] if isinstance(source, list) else [source]
+                                db.executemany("DELETE FROM uploads WHERE filename=?", [(name,) for name in names])
                         self.log_error(f"slot-{slot[1]}", exc)
                 if time.time() - last_cleanup > 60:
                     self.cleanup()
@@ -441,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         signed_expiry = None
         if path == "/api/config":
-            return self.json(200, {"buffer_seconds": origin.buffer(), "server_time": int(time.time())})
+            return self.json(200, {"buffer_seconds": origin.buffer(), "server_time": time.time()})
         if path == "/api/status":
             return self.json(200, origin.status())
         if path == "/api/playback":
@@ -582,13 +649,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"ok": True, "received": size})
             if path == "/api/upload":
                 track = self.headers.get("X-Track")
-                stamp = int(self.headers.get("X-Start", "0"))
-                duration = int(self.headers.get("X-Duration", "0"))
-                if track not in TRACKS or duration not in DURATIONS or stamp < 1 or stamp > time.time() + 10:
+                stamp = float(self.headers.get("X-Start", "0"))
+                duration = float(self.headers.get("X-Duration", "0"))
+                timing = int(self.headers.get("X-Timing", "1"))
+                target = int(self.headers.get("X-Target-Duration", "5"))
+                valid_duration = duration in DURATIONS if timing == 1 else target in DURATIONS and 0 < duration <= 4 * target + 0.000001
+                if timing not in (1, 2) or track not in TRACKS or not math.isfinite(stamp) or not math.isfinite(duration) or not valid_duration or stamp < 1 or stamp > time.time() + 10:
                     raise ValueError("Invalid segment metadata")
+                if timing == 1: stamp, duration = int(stamp), int(duration)
                 if len(content) < 376 or content[0] != 0x47 or content[188] != 0x47:
                     raise ValueError("Expected MPEG-TS")
-                return self.json(200, origin.store(track, stamp, duration, content))
+                return self.json(200, origin.store(track, stamp, duration, content, timing, target))
             values = json.loads(content)
             if not isinstance(values, dict):
                 raise ValueError("Expected object")

@@ -83,6 +83,7 @@ namespace Zrmm
     {
         public static readonly DateTime Epoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         public static readonly string Ffmpeg = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "ffmpeg.exe");
+        private static readonly string Ffprobe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "ffprobe.exe");
         private static readonly string MediaMtx = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bin", "mediamtx.exe");
         public static readonly string Obs = "rtmp://127.0.0.1:1935/program";
         public static readonly int[] SegmentOptions = {2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30};
@@ -120,7 +121,8 @@ namespace Zrmm
         public bool NeedsObs { get { return Settings.Video || Settings.Radio && Settings.AudioSource == "OBS"; } }
         private Task workers;
         private volatile int quality = 2;
-        private volatile int networkKbps, audioKbps, clockOffset, responseMs;
+        private volatile int networkKbps, audioKbps, responseMs;
+        private double clockOffset;
         private volatile bool holdVideo;
         private int congestionCount, recoveryCount;
         private string selectedEncoder = "libx264";
@@ -162,7 +164,7 @@ namespace Zrmm
             Task.Run(() => ReportErrors(diagnostics.Token));
         }
         public static long Now() { return (long)(DateTime.UtcNow - Epoch).TotalSeconds; }
-        private long ServerNow() { return Now() + clockOffset; }
+        private double ServerNow() { return (DateTime.UtcNow - Epoch).TotalSeconds + clockOffset; }
 
         public Uri Url(string route)
         {
@@ -178,6 +180,7 @@ namespace Zrmm
         public async Task RefreshBuffer()
         {
             BufferConfirmed = false;
+            double requested = (DateTime.UtcNow - Epoch).TotalSeconds;
             using (var response = await http.GetAsync(Url("api/config")).ConfigureAwait(false))
             {
                 response.EnsureSuccessStatusCode();
@@ -185,7 +188,7 @@ namespace Zrmm
                 int value = Convert.ToInt32(data["buffer_seconds"]);
                 if (value < 10 || value > 900) throw new InvalidDataException(I18n.T("مقدار بافر سرور نامعتبر است."));
                 if (data.ContainsKey("server_time"))
-                    clockOffset = (int)(Convert.ToInt64(data["server_time"]) - Now());
+                    clockOffset = Convert.ToDouble(data["server_time"]) - (requested + (DateTime.UtcNow - Epoch).TotalSeconds) / 2;
                 if (Settings.Buffer != value)
                 {
                     Settings.Buffer = value;
@@ -302,6 +305,32 @@ namespace Zrmm
             {
                 if (receiver != null) { Kill(receiver); receiver.Dispose(); receiver = null; }
                 ReceiverListening = false;
+            }
+        }
+
+        public void EnsureObsRunning()
+        {
+            if (!Settings.AutoLaunchObs || !NeedsObs) return;
+            using (var guard = new Mutex(false, "Local\\ZRMM-OBS-Launch"))
+            {
+                if (!guard.WaitOne(0)) return;
+                try
+                {
+                    foreach (var process in Process.GetProcessesByName("obs64").Concat(Process.GetProcessesByName("obs32")))
+                    { process.Dispose(); return; }
+                    string executable = Settings.ObsExecutable;
+                    if (String.IsNullOrWhiteSpace(executable))
+                        executable = new[] {Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)}
+                            .Select(folder => Path.Combine(folder, "obs-studio", "bin", "64bit", "obs64.exe")).FirstOrDefault(File.Exists);
+                    if (String.IsNullOrEmpty(executable) || !File.Exists(executable))
+                        throw new FileNotFoundException(I18n.T("OBS پیدا نشد؛ مسیر فایل اجرایی را در تنظیمات وارد کنید."));
+                    using (var process = Process.Start(new ProcessStartInfo(executable, "--minimize-to-tray") {
+                        WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(executable)), UseShellExecute = false,
+                        CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden }))
+                        Log(I18n.T("OBS در پس‌زمینه اجرا شد."), "info", "obs-launch");
+                }
+                finally { guard.ReleaseMutex(); }
             }
         }
 
@@ -479,19 +508,19 @@ namespace Zrmm
                     (selectedEncoder == "libx264" ? " -preset veryfast -threads 4" : "") +
                     (selectedEncoder == "h264_qsv" ? " -look_ahead 0 -async_depth 1" : "") +
                     " -b:v " + rate + "k -maxrate " + rate + "k -bufsize " + (rate * 2) +
-                    "k -g 25 -bf 0 -force_key_frames expr:gte(t,n_forced*1)";
+                    "k -g 25 -bf 0 -force_key_frames " + Quote("expr:if(isnan(prev_forced_t),1,gte(t,prev_forced_t+1))");
             }
             else
             {
                 string delay = Settings.AudioDelay > 0 ? ",adelay=" + Settings.AudioDelay + ":all=1" : "";
-                if (Settings.AudioDelay < 0) delay = ",atrim=start=" +
-                    (-Settings.AudioDelay / 1000.0).ToString(CultureInfo.InvariantCulture) + ",asetpts=PTS-STARTPTS";
-                encode = "-map 0:a:0 -vn -af " + Quote("aresample=48000:async=1000:first_pts=0" + delay +
+                if (Settings.AudioDelay < 0) delay = ",asetpts=PTS-" +
+                    (-Settings.AudioDelay / 1000.0).ToString(CultureInfo.InvariantCulture) + "/TB";
+                encode = "-map 0:a:0 -vn -af " + Quote("aresample=48000:async=1000" + delay +
                     ",asetnsamples=n=1024:p=0,astats=metadata=1:reset=12,ametadata=print:key=lavfi.astats.Overall.Peak_level") +
                     " -c:a aac -b:a 128k -ac 2";
             }
             if (video && Settings.VideoQuality == "Original") encode = "-map 0:v:0 -an -c:v copy";
-            return "-hide_banner -nostats -loglevel info -progress pipe:2 -stats_period 1 -y " + input + " " + encode +
+            return "-hide_banner -nostats -loglevel info -progress pipe:2 -stats_period 1 -y -copyts -use_wallclock_as_timestamps 1 " + input + " " + encode +
                 " -f segment -segment_time " + Settings.Seconds + " -segment_atclocktime 1" +
                 " -reset_timestamps 1 -segment_format mpegts -segment_list pipe:1 -segment_list_type csv" +
                 " -strftime 1 " + Quote(output);
@@ -537,9 +566,8 @@ namespace Zrmm
                                     track.Fresh = true;
                                     track.MarkInput();
                                     track.Recording = I18n.T("فعال");
-                                    // The first file can begin between clock boundaries.
-                                    if (Interlocked.Increment(ref closed) > 1) QueueSegment(track, stage, e.Data);
-                                    else Log(I18n.T("قطعهٔ اولیه برای هم‌ترازی زمان کنار گذاشته شد."), "info", track.Name);
+                                    Interlocked.Increment(ref closed);
+                                    QueueSegment(track, stage, e.Data);
                                     if (track == Video && profile != quality) Interlocked.Exchange(ref changeAt, Now());
                                 }
                                 catch (Exception error)
@@ -582,7 +610,7 @@ namespace Zrmm
                                     process.StandardInput.WriteLine("q");
                                     break;
                                 }
-                                if ((DateTime.UtcNow - lastOutput).TotalSeconds > Math.Max(20, Settings.Seconds * 3))
+                                if ((DateTime.UtcNow - lastOutput).TotalSeconds > Math.Max(25, Settings.Seconds * 4 + 5))
                                 {
                                     Log(I18n.T("FFmpeg در مهلت مقرر قطعهٔ کامل تولید نکرد؛ فرایند دوباره اجرا می‌شود."), "error", track.Name);
                                     Kill(process);
@@ -632,23 +660,24 @@ namespace Zrmm
         {
             var fields = Regex.Match(csv, "(?:^|[/\\\\])([0-9]{8}_[0-9]{6}\\.ts)\"?,([0-9.]+),([0-9.]+)$");
             if (!fields.Success) throw new InvalidDataException(I18n.T("فهرست قطعهٔ FFmpeg نامعتبر است."));
-            double duration = Double.Parse(fields.Groups[3].Value, CultureInfo.InvariantCulture) -
-                Double.Parse(fields.Groups[2].Value, CultureInfo.InvariantCulture);
-            if (Math.Abs(duration - Settings.Seconds) > 0.8)
+            double start = Double.Parse(fields.Groups[2].Value, CultureInfo.InvariantCulture);
+            double end = Double.Parse(fields.Groups[3].Value, CultureInfo.InvariantCulture);
+            string name = fields.Groups[1].Value, source = Path.Combine(stage, name);
+            // The segment muxer labels the first absolute-PTS CSV entry as starting at zero.
+            // Recover its real start from measured media duration instead of discarding it.
+            if (start == 0 && end > 1000000000)
+                start = end - ProbeDuration(source, track.Name == "video" ? "v:0" : "a:0");
+            double duration = end - start;
+            if (!ValidDuration(duration, Settings.Seconds))
                 throw new InvalidDataException(I18n.T("مدت قطعه نامعتبر است؛ مدت واقعی=") +
                     duration.ToString("0.000", CultureInfo.InvariantCulture) + I18n.T("؛ مدت تنظیم‌شده=") + Settings.Seconds);
-            string name = fields.Groups[1].Value;
-            DateTime local = DateTime.ParseExact(Path.GetFileNameWithoutExtension(name), "yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-            long start = (long)(local.ToUniversalTime() - Epoch).TotalSeconds;
             int seconds = Settings.Seconds;
-            long stamp = ((start + seconds / 2) / seconds) * seconds + clockOffset;
-            // Use the same UTC grid even when the server reports a small clock offset.
-            stamp = ((stamp + seconds / 2) / seconds) * seconds;
-            string source = Path.Combine(stage, name);
+            double stamp = start + clockOffset;
             if (!File.Exists(source) || new FileInfo(source).Length < 376)
                 throw new InvalidDataException(I18n.T("فایل قطعه کامل نشده یا خالی است: ") + name);
             long bytes = new FileInfo(source).Length;
-            string destination = Path.Combine(track.Queue, stamp + "-" + seconds + ".ts");
+            string destination = Path.Combine(track.Queue, stamp.ToString("F6", CultureInfo.InvariantCulture) + "-" +
+                duration.ToString("F6", CultureInfo.InvariantCulture) + "-" + seconds + ".ts");
             MoveClosedSegment(source, destination);
             track.CaptureError = null;
             Log(I18n.T("قطعه وارد صف شد: ") + Path.GetFileName(destination) + I18n.T("؛ ") +
@@ -678,6 +707,25 @@ namespace Zrmm
             }
         }
 
+        internal static bool ValidDuration(double duration, int target)
+        { return !Double.IsNaN(duration) && !Double.IsInfinity(duration) && duration > 0 && duration - target <= 3 * target + 0.000001; }
+
+        private static double ProbeDuration(string path, string stream)
+        {
+            using (var probe = StartProcess(Ffprobe, "-v error -select_streams " + stream +
+                " -show_entries stream=duration -of default=noprint_wrappers=1:nokey=1 " + Quote(path), false))
+            {
+                var output = probe.StandardOutput.ReadToEndAsync();
+                var error = probe.StandardError.ReadToEndAsync();
+                if (!probe.WaitForExit(8000)) { Kill(probe); throw new IOException("Media timing probe timed out"); }
+                double value;
+                if (probe.ExitCode != 0 || !Double.TryParse(output.Result.Split(new[] {'\r', '\n'}, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(),
+                    NumberStyles.Float, CultureInfo.InvariantCulture, out value) || value <= 0)
+                    throw new InvalidDataException("Media timing probe failed: " + error.Result);
+                return value;
+            }
+        }
+
         private HttpRequestMessage Request(string route, HttpContent body)
         {
             var request = new HttpRequestMessage(HttpMethod.Post, Url(route));
@@ -694,12 +742,12 @@ namespace Zrmm
                 try
                 {
                     var files = new DirectoryInfo(track.Queue).GetFiles("*.ts").OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
-                    long now = ServerNow();
+                    double now = ServerNow();
                     var pending = new List<FileInfo>();
                     foreach (var file in files)
                     {
-                        long stamp;
-                        if (!Int64.TryParse(file.Name.Split('-')[0], out stamp)) continue;
+                        double stamp;
+                        if (!Double.TryParse(file.Name.Split('-')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out stamp)) continue;
                         if (now - stamp >= Settings.Buffer + 30)
                         {
                             file.Delete();
@@ -709,7 +757,7 @@ namespace Zrmm
                         else pending.Add(file);
                     }
                     track.Pending = pending.Count;
-                    track.Oldest = pending.Count == 0 ? 0 : Math.Max(0, (int)(now - Int64.Parse(pending[0].Name.Split('-')[0])));
+                    track.Oldest = pending.Count == 0 ? 0 : Math.Max(0, (int)(now - Double.Parse(pending[0].Name.Split('-')[0], CultureInfo.InvariantCulture)));
                     if (track == Audio) SetAudioPriority(pending.Count >= 3 || (holdVideo && pending.Count > 1));
                     if (track == Video && holdVideo)
                     {
@@ -793,7 +841,7 @@ namespace Zrmm
             string[] fields = Path.GetFileNameWithoutExtension(file.Name).Split('-');
             var stopwatch = Stopwatch.StartNew();
             CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(runToken);
-            long remaining = Int64.Parse(fields[0]) + Settings.Buffer + 30 - ServerNow();
+            double remaining = Double.Parse(fields[0], CultureInfo.InvariantCulture) + Settings.Buffer + 30 - ServerNow();
             linked.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, remaining)));
             lock (priorityLock)
                 if (track == Video)
@@ -812,6 +860,11 @@ namespace Zrmm
                     request.Headers.Add("X-Track", track.Name);
                     request.Headers.Add("X-Start", fields[0]);
                     request.Headers.Add("X-Duration", fields[1]);
+                    if (fields.Length >= 3)
+                    {
+                        request.Headers.Add("X-Timing", "2");
+                        request.Headers.Add("X-Target-Duration", fields[2]);
+                    }
                     using (var response = await http.SendAsync(request, linked.Token).ConfigureAwait(false))
                     {
                         if (!response.IsSuccessStatusCode)

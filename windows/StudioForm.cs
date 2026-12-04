@@ -68,7 +68,8 @@ namespace Zrmm
         private readonly ComboBox language, qualityMode, updateSource;
         private readonly TextBox obsHost, obsPassword, ingest, obsPath, githubRepo, githubToken, updateServer;
         private readonly NumericUpDown obsPort, receiverPort;
-        private readonly CheckBox notifications, obsControl, manageReceiver, runAtLogin;
+        private readonly CheckBox notifications, obsControl, manageReceiver, runAtLogin, autoLaunchObs;
+        private readonly TextBox obsExecutable;
         private bool obsPolling;
         private DateTime lastObsPoll;
         private readonly NotifyIcon tray = new NotifyIcon();
@@ -234,6 +235,8 @@ namespace Zrmm
             if (trayOnly) Hide();
             banner.Text = I18n.T("در حال بررسی انکودرها و ورودی‌های صدا…");
             engine.BeginMonitoring();
+            try { await Task.Run(() => engine.EnsureObsRunning()); }
+            catch (Exception error) { engine.Log(error.Message, "warning", "obs-launch"); }
             Task buffer = CheckBuffer();
             try
             {
@@ -299,6 +302,7 @@ namespace Zrmm
                 settings.Language = Convert.ToString(language.SelectedItem);
                 settings.VideoQuality = Convert.ToString(qualityMode.SelectedItem);
                 settings.Notifications = notifications.Checked; settings.ObsControl = obsControl.Checked;
+                settings.AutoLaunchObs = autoLaunchObs.Checked; settings.ObsExecutable = obsExecutable.Text.Trim();
                 settings.RunAtLogin = runAtLogin.Checked;
                 settings.ObsHost = obsHost.Text.Trim(); settings.ObsPort = (int)obsPort.Value; settings.ObsPassword = obsPassword.Text;
                 settings.ManageReceiver = manageReceiver.Checked; settings.ReceiverPort = (int)receiverPort.Value; settings.ObsPath = obsPath.Text.Trim();
@@ -494,6 +498,12 @@ namespace Zrmm
             if (scroll > 0 && logTable.Rows.Count > scroll) logTable.FirstDisplayedScrollingRowIndex = scroll;
             logTable.ResumeLayout();
             logRevision = revision;
+        }
+
+        private void ClearLogs()
+        {
+            try { engine.Logs.Clear(); logRevision = -1; PaintLogs(); banner.Text = I18n.T("سوابق محلی پاک شد؛ سوابق سرور حفظ می‌شود."); }
+            catch (Exception error) { banner.Text = error.Message; }
         }
 
         private void ExportLogs()
