@@ -23,7 +23,7 @@
 
 آزمون دریافت RTMP واقعی پیش از آغاز ضبط/ارسال، کیفیت بدون تغییر و 1080p، استقلال صدا و تصویر در خطای پورت و WebSocket و پاک‌سازی پردازش‌ها موفق بود. آزمون سرور شامل صدا هنگام نبود تصویر، بازیابی تصویر، هم‌ترازی زمان‌ها و شمارندهٔ پیوستگی MPEG-TS است.
 
-نتیجهٔ نهایی آزمون پنج‌دقیقه‌ای OBS و پخش سایت پس از تکمیل در همین راهنما ثبت می‌شود. هیچ کلید ارسال یا رمز OBS در مخزن قرار نمی‌گیرد.
+آزمون واقعی روی همین رایانه با OBS 33.0.3 و بافر ۱۲۰ ثانیه انجام شد. نتیجهٔ نهایی در [گزارش قابل بررسی](validation/windows-1.3.1-live.json) ثبت شده است. صدا: 61 قطعه و 305 ثانیه؛ تصویر: 61 قطعه و 305 ثانیه؛ قطعهٔ گمشده: صفر. در حالت پایدار خطای فرستنده، فریز تصویر یا عقب‌افتادن پخش ثبت نشد. کل ۳۰۰ ثانیهٔ خروجی نهایی از HTTPS عمومی سایت دریافت و صدا و تصویر آن بدون خطای رمزگشایی بررسی شد. زمان بسته‌های صوتی و تصویری پیوسته بود و صدای غیرساکت تأیید شد. پلیر مرورگر نیز در حالت 1080p با صدای فعال بررسی شد؛ در 148.058 ثانیهٔ مشاهده، زمان پخش 147.630 ثانیه جلو رفت و پلیر آمادهٔ پخش باقی ماند. پس از آزمون ارسال و استریم OBS متوقف شدند؛ نسخهٔ نصب‌شده و کلید جدید در تنظیمات باقی‌اند. کلید ارسال قبلی روی سایت رد و کلید جدید پذیرفته شد. هیچ کلید ارسال یا رمز OBS در مخزن قرار ندارد. نصب واقعی، کنترل API، مشاهدهٔ وضعیت رابط و رندر خودکار سه‌زبانه بررسی شدند.
 
 ## English
 
@@ -33,7 +33,7 @@ OBS WebSocket now keeps one authenticated connection for status polling and star
 
 A separate local RTMP reader updates OBS input status and the latest preview every five seconds, even while capture/upload is stopped. OBS must publish to the local receiver. The preview does not upload media, and preserves the last picture after input loss while reporting freshness separately. Completed segment handoff retries short Windows sharing locks instead of losing the segment. Audio processing uses AAC-sized frames so level metering does not quantize segment boundaries to quarter-second batches.
 
-The origin prepares audio and video concurrently with bounded CPU-scaled encoder threads and writes only the final JPEG frame used during picture outages. Video rendition dimensions, bitrates and playback buffer are preserved. Captured audio is fitted to the slot duration without changing pitch, encoded on a shared AAC frame grid and muxed with its timestamps intact; duplicated priming packets are removed. The server requires `ffprobe` beside `ffmpeg`, checked by its installer. Windows tests cover installation choices, uninstall/reinstall, real sharing locks, persistent OBS protocol sessions, asynchronous WinForms web commands, real RTMP preview before upload, original/1080p forwarding and independent channel failures. Server tests include short/long captured audio, freeze/recovery, timestamps and transport continuity. Deployment-specific live-test results are recorded below after validation.
+The origin prepares audio and video concurrently with bounded CPU-scaled encoder threads and writes only the final JPEG frame used during picture outages. Video rendition dimensions, bitrates and playback buffer are preserved. Captured audio is fitted to the slot duration without changing pitch, encoded on a shared AAC frame grid and muxed with its timestamps intact; duplicated priming packets are removed. The server requires `ffprobe` beside `ffmpeg`, checked by its installer. Windows tests cover installation choices, uninstall/reinstall, real sharing locks, persistent OBS protocol sessions, asynchronous WinForms web commands, real RTMP preview before upload, original/1080p forwarding and independent channel failures. Server tests include short/long captured audio, freeze/recovery, timestamps and transport continuity. Verified deployment results appear below.
 
 ## العربية
 
@@ -42,3 +42,8 @@ The origin prepares audio and video concurrently with bounded CPU-scaled encoder
 يبقى اتصال WebSocket الموثّق مفتوحاً بين فحوص الحالة وأوامر البدء والتوقف. التحكم بـ OBS اختياري. تُحدّث حالة مدخل RTMP والمعاينة المحلية كل خمس ثوانٍ دون اشتراط بدء التسجيل والرفع. يجب تشغيل البث من OBS إلى المستقبل المحلي؛ لا ترفع المعاينة أي وسائط إلى الخادم. تبقى آخر صورة عند فقد المدخل مع إظهار حالة الاستقبال الحديث بشكل مستقل.
 
 تُعاد محاولة نقل المقاطع عند قفل الملفات المؤقت في Windows. حُسّن توزيع خيوط الترميز واستخراج الإطار الثابت في الخادم مع الحفاظ على الجودات ومعدلات البت والمخزن المؤقت. شملت الاختبارات خيارات المثبت واللغات الثلاث والتثبيت الفعلي وإعادة التثبيت وقفل الملفات وبروتوكول OBS وأوامر الويب واستقلال القنوات وتزامن الصوت والصورة واستمرارية النقل.
+
+
+## Verified deployment — 2026-12-04
+
+The installed Windows sender and actual OBS completed a continuous five-minute upload test. All media was acknowledged without missing segments. A complete 300-second HLS interval was downloaded through the public HTTPS player URLs and decoded without errors; audio/video packet timing and non-silent audio were verified. The browser played 1080p with sound enabled; its playback clock advanced almost one-for-one with elapsed observation time. The old sending key was revoked and the replacement stored in the site control configuration and Windows DPAPI settings. Sending and OBS streaming were stopped after testing. See [machine-readable results](validation/windows-1.3.1-live.json). No credentials are included.

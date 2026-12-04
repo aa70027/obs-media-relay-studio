@@ -56,8 +56,13 @@
   },
   {
     "path": "docs/WINDOWS-1.3.1.md",
-    "bytes": 9381,
-    "sha256": "27ff5ab32d7a5842424c62233211cd189fdceda8288e7efc9ef869d2ceb54504"
+    "bytes": 11372,
+    "sha256": "b1b84db94763d46917486a5d6bb235977420aa8c651eeea367cb3fcfe34e3e84"
+  },
+  {
+    "path": "docs/validation/windows-1.3.1-live.json",
+    "bytes": 1987,
+    "sha256": "103c65a1dbfb4183753d8dd7c87e9cc4675e127aa5a33c6b06f483f635108e15"
   },
   {
     "path": "server/bridge-site.py",
