@@ -35,8 +35,9 @@ class Origin:
         self.root, self.token, self.ffmpeg, self.releases = root, token, ffmpeg, releases
         self.control_token = control_token or token
         self.link_secret = link_secret or hashlib.sha256((self.control_token + "/view").encode()).hexdigest()
-        self.spool, self.media = root / "spool", root / "media"
-        for folder in (self.spool, self.media):
+        self.spool, self.media, self.audio_archive = root / "spool", root / "media", root / "audio-archive"
+        self.issue_times = {}
+        for folder in (self.spool, self.media, self.audio_archive):
             folder.mkdir(parents=True, exist_ok=True)
         self.db = root / "studio.sqlite3"
         with self.connection() as db:
@@ -57,6 +58,9 @@ class Origin:
                 CREATE TABLE IF NOT EXISTS commands (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, client TEXT NOT NULL, action TEXT NOT NULL,
                     created INTEGER NOT NULL, state TEXT NOT NULL, result TEXT NOT NULL DEFAULT '');
+                CREATE TABLE IF NOT EXISTS audio_archive (
+                    stamp REAL, duration REAL NOT NULL, digest TEXT NOT NULL, filename TEXT NOT NULL,
+                    received INTEGER NOT NULL, PRIMARY KEY(stamp,digest));
             """)
             columns = {row[1] for row in db.execute("PRAGMA table_info(published)")}
             if "discontinuity" not in columns:
@@ -144,13 +148,37 @@ class Origin:
         if isinstance(error, subprocess.CalledProcessError) and error.stderr:
             detail = error.stderr.decode("utf-8", errors="replace")[-2000:]
         entry = {"id": uuid.uuid4().hex, "time": datetime.now(timezone.utc).isoformat(), "level": "error",
-                 "source": "server/" + source, "version": "1.1.0", "message": detail}
+                 "source": "server/" + source, "version": "1.3.3", "message": detail}
         self.record_errors([entry])
         print(f"{source}: {entry['message']}", flush=True)
 
-    def store(self, track, stamp, duration, content, timing=1, target=5):
+    def issue(self, source, message, interval=30):
+        now = time.time()
+        if now - self.issue_times.get(source, 0) >= interval:
+            self.issue_times[source] = now
+            self.log_error(source, message)
+
+    def archive_audio(self, stamp, duration, content):
+        digest = hashlib.sha256(content).hexdigest()
+        filename = f"audio-{stamp}-{digest[:16]}.ts"
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT filename FROM audio_archive WHERE stamp=? AND digest=?", (stamp, digest)).fetchone()
+            if not row:
+                atomic(self.audio_archive / filename, content)
+                db.execute("INSERT INTO audio_archive VALUES (?,?,?,?,?)", (stamp, duration, digest, filename, int(time.time())))
+        return {"accepted": True, "archived": True, "duplicate": bool(row)}
+
+    def store(self, track, stamp, duration, content, timing=1, target=5, archive_only=False):
         now = int(time.time())
-        if stamp <= now - self.buffer() - 30:
+        if track == "audio":
+            with self.connection() as db:
+                end = db.execute("SELECT MAX(stamp+duration) FROM published").fetchone()[0]
+            if archive_only or stamp + duration <= now - self.buffer() - 30 or end is not None and stamp + duration <= end:
+                result = self.archive_audio(stamp, duration, content)
+                self.traffic.segment(track, len(content), duration)
+                return result
+        if track != "audio" and stamp <= now - self.buffer() - 30:
             return {"accepted": False, "reason": "expired"}
         digest = hashlib.sha256(content).hexdigest()
         filename = f"{track}-{stamp}-{digest[:16]}.ts"
@@ -421,6 +449,7 @@ class Origin:
         last_cleanup = 0
         while True:
             try:
+                self.watch_uploads()
                 slot = self.next_slot()
                 if slot:
                     try:
@@ -434,6 +463,12 @@ class Origin:
                             self.render((seq, stamp, duration, {"audio": sources["audio"]}))
                     except subprocess.SubprocessError as exc:
                         # Invalid source media must not block every later slot.
+                        audio = slot[3].get("audio", [])
+                        names = [item["filename"] for item in audio] if isinstance(audio, list) else [audio]
+                        for name in names:
+                            with self.connection() as db:
+                                row = db.execute("SELECT stamp,duration FROM uploads WHERE track='audio' AND filename=?", (name,)).fetchone()
+                            if row: self.archive_audio(row[0], row[1], (self.spool / name).read_bytes())
                         with self.connection() as db:
                             for source in slot[3].values():
                                 names = [item["filename"] for item in source] if isinstance(source, list) else [source]
@@ -447,6 +482,28 @@ class Origin:
             except Exception as exc:
                 self.log_error("worker", exc)
             time.sleep(0.5)
+
+    def watch_uploads(self):
+        pulse = self.get("heartbeat", {})
+        now = time.time()
+        with self.connection() as db:
+            seen = dict(db.execute("SELECT track,MAX(received) FROM uploads GROUP BY track"))
+        for track in TRACKS:
+            item = pulse.get(track, {})
+            if not pulse.get(track == "audio" and "radio_enabled" or "video_enabled", True): continue
+            active = item.get("recording") or item.get("queue", 0) > 0 or item.get("state") in ("waiting", "error", "uploading", "priority_audio")
+            if not active:
+                self.issue_times.pop("waiting-" + track, None)
+                continue
+            contact_age = now - pulse.get("received", now)
+            waiting_since = self.issue_times.setdefault("waiting-" + track, now)
+            age = now - seen.get(track, waiting_since)
+            if contact_age > 30 or age > 30 and now - waiting_since > 30:
+                self.issue("no-upload-" + track, "No recent live upload; track=" + track +
+                    "; sender_contact_age=" + str(round(contact_age)) + "; last_upload_age=" + str(round(age)) +
+                    "; queue=" + str(item.get("queue", 0)) + "; archive_queue=" + str(item.get("archive_queue", 0)) +
+                    "; reported_reason=" + str(item.get("failure_code", "unknown_until_sender_reconnects")) +
+                    "; detail=" + str(item.get("failure", "")), interval=60)
 
     def cleanup(self):
         now = int(time.time())
@@ -486,7 +543,7 @@ def atomic(path, content):
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
-        self.connection.settimeout(20)
+        self.connection.settimeout(90)
 
     def response(self, status, content, kind="application/json", cache="no-store"):
         self.send_response(status)
@@ -619,14 +676,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         origin = self.server.origin
         path = urlsplit(self.path).path
+        began = time.monotonic()
         token = origin.control_token if path in ("/api/config", "/api/command") else origin.token
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), ("Bearer " + token).encode()):
+            if path == "/api/upload": origin.issue("upload-auth", "Upload rejected: HTTP 401; sending key is not accepted")
             return self.json(401, {"error": "Authentication required"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
             limits = {"/api/upload": 24 * 1024 * 1024, "/api/probe": 128 * 1024, "/api/errors": 64 * 1024}
             limit = limits.get(path, 8192)
             if not 0 < size <= limit:
+                if path == "/api/upload": origin.issue("upload-size", f"Upload rejected: HTTP 413; bytes={size}; limit={limit}")
                 return self.json(413, {"error": "Invalid request size"})
             if path == "/api/upload":
                 track = self.headers.get("X-Track")
@@ -653,13 +713,13 @@ class Handler(BaseHTTPRequestHandler):
                 duration = float(self.headers.get("X-Duration", "0"))
                 timing = int(self.headers.get("X-Timing", "1"))
                 target = int(self.headers.get("X-Target-Duration", "5"))
-                valid_duration = duration in DURATIONS if timing == 1 else target in DURATIONS and 0 < duration <= 4 * target + 0.000001
+                valid_duration = duration in DURATIONS if timing == 1 else target in DURATIONS and 0 < duration and (track == "audio" or duration <= 4 * target + 0.000001)
                 if timing not in (1, 2) or track not in TRACKS or not math.isfinite(stamp) or not math.isfinite(duration) or not valid_duration or stamp < 1 or stamp > time.time() + 10:
                     raise ValueError("Invalid segment metadata")
                 if timing == 1: stamp, duration = int(stamp), int(duration)
                 if len(content) < 376 or content[0] != 0x47 or content[188] != 0x47:
                     raise ValueError("Expected MPEG-TS")
-                return self.json(200, origin.store(track, stamp, duration, content, timing, target))
+                return self.json(200, origin.store(track, stamp, duration, content, timing, target, self.headers.get("X-Archive-Only") == "1"))
             values = json.loads(content)
             if not isinstance(values, dict):
                 raise ValueError("Expected object")
@@ -698,7 +758,10 @@ class Handler(BaseHTTPRequestHandler):
                     state = item.get("state")
                     pulse[track] = {"recording": item.get("recording") is True,
                                     "state": state if state in states else "waiting",
-                                    "queue": min(100000, max(0, int(item.get("queue", 0))))}
+                                    "queue": min(100000, max(0, int(item.get("queue", 0)))),
+                                    "archive_queue": min(1000000, max(0, int(item.get("archive_queue", 0)))),
+                                    "failure_code": str(item.get("failure_code") or "")[:100],
+                                    "failure": str(item.get("failure") or "")[:1000]}
                 origin.set("heartbeat", pulse)
                 if path == "/api/poll":
                     with origin.connection() as db:
@@ -709,7 +772,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json(200, {"command": dict(zip(("id", "action"), command)) if command else None})
                 return self.json(200, {"ok": True})
         except (ValueError, TypeError, AttributeError, KeyError, OSError) as exc:
-            return self.json(400, {"error": str(exc)})
+            if path == "/api/upload":
+                origin.issue("upload-" + str(self.headers.get("X-Track", "unknown"))[:16],
+                    "Upload rejected/interrupted; request=" + str(self.headers.get("X-Upload-ID", ""))[:64] +
+                    "; received=" + str(size - remaining if 'remaining' in locals() else 0) +
+                    "; expected=" + str(size if 'size' in locals() else 0) +
+                    "; elapsed=" + str(round(time.monotonic() - began, 1)) + "; cause=" + str(exc))
+            return self.json(503 if isinstance(exc, OSError) and exc.errno in (13, 28, 30) else 400, {"error": str(exc)})
+        except sqlite3.Error as exc:
+            origin.issue("upload-storage", "Storage/database unavailable: " + str(exc))
+            return self.json(503, {"error": "Storage/database temporarily unavailable"})
         self.json(404, {"error": "Not found"})
 
 

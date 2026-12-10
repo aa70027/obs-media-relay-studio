@@ -26,13 +26,13 @@
   },
   {
     "path": "README.md",
-    "bytes": 21854,
-    "sha256": "d4279b3238d5baf0b37a172018164050f96a235b4fbab0c1fd1175f9d803ba35"
+    "bytes": 21831,
+    "sha256": "eb9351d6cd9e5ba0cf847ff194479ca49047d874284ad42bc449e469abf6e1c0"
   },
   {
     "path": "WINDOWS-UPDATE-PLAN.md",
-    "bytes": 11162,
-    "sha256": "41d0e45bd9bbc4b25a541204479e1d737fde9bafff9eaae7064b2423b1eb9b7a"
+    "bytes": 13016,
+    "sha256": "9791b7eb18389843e3b2501a1bc3615befe8163a99973345ae9a98be864265ac"
   },
   {
     "path": "docs/ORIGINAL-ZRMM-README.fa.md",
@@ -63,6 +63,11 @@
     "path": "docs/WINDOWS-1.3.2.md",
     "bytes": 9657,
     "sha256": "f9ce90d4ccfa65409f205f77038436f9f80d5a0628b463820705dcb8d347b2c0"
+  },
+  {
+    "path": "docs/WINDOWS-1.3.3.md",
+    "bytes": 8975,
+    "sha256": "22618f17820da41c840f4d95919a8b02a23dc329c5f02ef5f580544ad4ce2f29"
   },
   {
     "path": "docs/validation/windows-1.3.1-live.json",
@@ -101,8 +106,8 @@
   },
   {
     "path": "server/nginx-zrmm-studio.conf",
-    "bytes": 1333,
-    "sha256": "47d49d12c654a2dc45ad9fc60caa5426fb0b248cc25e53a069ac14dfb0f300d5"
+    "bytes": 1334,
+    "sha256": "43d478e29977bcd273450680c5dbf06cd3818ec691b797a007664e5fcde7c546"
   },
   {
     "path": "server/patch-pwa-site.py",
@@ -206,8 +211,8 @@
   },
   {
     "path": "server/studio.py",
-    "bytes": 43940,
-    "sha256": "3f89cc485f713712616c4e5a9c9b6e6cd0fddfa4a584295dfea1eaba47c6d362"
+    "bytes": 49088,
+    "sha256": "d47f654e3e60f95fc6026b69f1af5a327863aa0f140bac4ce43d2c2960ec50ef"
   },
   {
     "path": "server/style.css",
@@ -226,8 +231,8 @@
   },
   {
     "path": "server/test_origin.py",
-    "bytes": 6777,
-    "sha256": "1adfebaff5bfac640e0b98e3b37e50c92ebe8b690d6b272f988056c935af7f8a"
+    "bytes": 6766,
+    "sha256": "26867dde42f48dd65c7f96657b8bc2685374894b40b051332a8cc239219d7e26"
   },
   {
     "path": "server/test_push.py",
@@ -243,6 +248,11 @@
     "path": "server/test_pwa_client.js",
     "bytes": 5462,
     "sha256": "f6b67f5ef1928322b1237d1464983117542ebf29abcef79381756ca9b2ca20a0"
+  },
+  {
+    "path": "server/test_reliable_upload.py",
+    "bytes": 4478,
+    "sha256": "d4f07f667d833c70a16b6000472abccb293757dbb7d4684f8a6f8b8ff9dbfff9"
   },
   {
     "path": "server/test_timeline.py",
@@ -366,13 +376,13 @@
   },
   {
     "path": "windows/StudioEngine.cs",
-    "bytes": 60737,
-    "sha256": "0d00890d735a27bd087b770186c01e58facb084d868e345f0dba50a1de9b82d5"
+    "bytes": 76915,
+    "sha256": "91838ccf4ca658df425e58a39087afe2f240c163187cb499c357f2c474aff737"
   },
   {
     "path": "windows/StudioForm.cs",
-    "bytes": 40980,
-    "sha256": "07ab8f938ec0e0c2af6615db81101dd27c83085b3635aea561654cd2255bac37"
+    "bytes": 41294,
+    "sha256": "653273faef86daee4285b356093778ec3b945dbf667b81e8a79f4f49cb0c932c"
   },
   {
     "path": "windows/StudioLayout.cs",
@@ -415,6 +425,11 @@
     "sha256": "584ec511c422763776d000e368867b6f8b47b3735e8106d9aa70903b54908614"
   },
   {
+    "path": "windows/TestReliableUpload.cs",
+    "bytes": 4977,
+    "sha256": "6620ae4d74f2913d4f7c03571afe1bffdce1bdedb3e5d088ce95f34ec647f021"
+  },
+  {
     "path": "windows/TestRemote.cs",
     "bytes": 1462,
     "sha256": "ea42a02306ecb4694e3361605fdaab8f4263066884a0389ef900874deb7ee7f6"
@@ -436,8 +451,8 @@
   },
   {
     "path": "windows/Translations.json",
-    "bytes": 46432,
-    "sha256": "d90f3fdfb5597ac8ff5c423f0c1dcfb319c4a2a7aec474bb4d78eb6be35e9778"
+    "bytes": 48453,
+    "sha256": "d97385e5c64c22909db1a96abee29acd69803a056d0ef63f94a17de421858ef6"
   },
   {
     "path": "windows/UpdatePublicKey.xml",

@@ -1414,5 +1414,45 @@
   "OBS در پس‌زمینه اجرا شد.": [
     "OBS launched in the background.",
     "تم تشغيل OBS في الخلفية."
+  ],
+  "صدای معوق محفوظ: ": [
+    "Preserved audio backlog: ",
+    "الصوت المحفوظ المتأخر: "
+  ],
+  "مهلت پخش زندهٔ صدا گذشته؛ فایل برای ارسال معوق محفوظ است: ": [
+    "Audio live deadline passed; file preserved for deferred upload: ",
+    "انتهت مهلة البث المباشر للصوت؛ تم حفظ الملف للرفع المؤجل: "
+  ],
+  "صف آپلود در انتظار یا در حال افزایش است؛ ": [
+    "Upload queue waiting or growing; ",
+    "قائمة الرفع قيد الانتظار أو تتزايد؛ "
+  ],
+  "آپلود انجام نشد؛ علت: ": [
+    "Upload not completed; cause: ",
+    "لم يكتمل الرفع؛ السبب: "
+  ],
+  "سرور خطا داد: ": [
+    "Server returned an error: ",
+    "أعاد الخادم خطأ: "
+  ],
+  "ارسال داده پیشرفت نکرد؛ اتصال یا سرعت ارتباط را بررسی کنید.": [
+    "Upload made no progress; check the connection or available speed.",
+    "لم يتقدم الرفع؛ تحقق من الاتصال أو السرعة المتاحة."
+  ],
+  "داده ارسال شد ولی تأیید سرور در مهلت مقرر نرسید.": [
+    "Data was sent but the server acknowledgment did not arrive in time.",
+    "تم إرسال البيانات لكن تأكيد الخادم لم يصل في الوقت المحدد."
+  ],
+  "اتصال شبکه در دسترس نیست.": [
+    "Network connection is unavailable.",
+    "اتصال الشبكة غير متاح."
+  ],
+  "ارسال موقتاً برای اولویت صدای زنده مکث شد.": [
+    "Upload temporarily paused to prioritize live audio.",
+    "تم إيقاف الرفع مؤقتًا لإعطاء الأولوية للصوت المباشر."
+  ],
+  "خطای ارسال صدای معوق: ": [
+    "Deferred audio upload error: ",
+    "خطأ رفع الصوت المؤجل: "
   ]
 }

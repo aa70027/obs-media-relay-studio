@@ -408,6 +408,8 @@ namespace Zrmm
             if (running)
             {
                 if (engine.Audio.Active && engine.Audio.Error != null) causes.Add(FriendlyError(engine.Audio));
+                if (engine.AudioArchive.Pending > 0 && engine.AudioArchive.UploadError != null)
+                    causes.Add(I18n.T("خطای ارسال صدای معوق: ") + engine.AudioArchive.UploadError);
                 if (engine.Video.Active && engine.Video.Error != null) causes.Add(FriendlyError(engine.Video));
                 if (QueueAlert(engine.Audio)) causes.Add(I18n.T("صف صدا در حال افزایش است."));
                 if (QueueAlert(engine.Video)) causes.Add(I18n.T("صف تصویر در حال افزایش است."));
@@ -424,7 +426,8 @@ namespace Zrmm
             if (settings.Notifications && failure && (!previousFailure || cause != lastIssue && (DateTime.UtcNow - lastNotification).TotalSeconds > 30))
             { tray.ShowBalloonTip(7000, I18n.T("اختلال در ZRMM Studio"), cause.Length > 240 ? cause.Substring(0, 240) : cause, ToolTipIcon.Error); lastNotification = DateTime.UtcNow; }
             previousFailure = failure; lastIssue = cause;
-            PaintTrack(audio, engine.Audio, I18n.T("ورودی ") + settings.AudioSource + I18n.T(" · سطح ") + engine.AudioPeak);
+            PaintTrack(audio, engine.Audio, I18n.T("ورودی ") + settings.AudioSource + I18n.T(" · سطح ") + engine.AudioPeak +
+                " · " + I18n.T("صدای معوق محفوظ: ") + engine.AudioArchive.Pending);
             PaintTrack(video, engine.Video, engine.Quality + " · " + (settings.VideoQuality == "Original" ? "OBS" : EncoderName(engine.Encoder)) + "\n" + I18n.T(engine.QualityReason));
             network.Text = I18n.T("صدا") + " " + Rate(engine.AudioKbps) + " · " + I18n.T("تصویر") + " " + Rate(engine.UploadKbps) +
                 "\n" + I18n.T("بافر پخش") + " " + settings.Buffer + " s · " + engine.ResponseMs + " ms";

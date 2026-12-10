@@ -1,6 +1,6 @@
 # OBS Media Relay Studio
 
-Latest Windows update: [1.3.2 — real media timing, OBS launch and log management](docs/WINDOWS-1.3.2.md). زمان‌بندی واقعی صدا و تصویر، اجرای پس‌زمینهٔ OBS و مدیریت لاگ‌ها. توقيت الوسائط الفعلي وتشغيل OBS وإدارة السجلات.
+Latest Windows update: [1.3.3 — reliable audio and upload diagnostics](docs/WINDOWS-1.3.3.md). حفظ و ارسال مقاوم صدا، بازیابی ضبط و گزارش علت توقف آپلود. الحفاظ على الصوت والرفع الموثوق وتشخيص الأعطال.
 
 [فارسی](#فارسی) · [English](#english) · [العربية](#العربية)
 

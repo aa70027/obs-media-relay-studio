@@ -55,7 +55,7 @@ def test(ffmpeg, ffprobe):
             video = media("testsrc2=s=640x360:r=25", "video")
             now = int(time.time())
             start = now - 26
-            assert upload("audio", start - 50, audio)["reason"] == "expired"
+            assert upload("audio", start - 50, audio)["archived"]
             for slot in (start, start + 5, start + 10):
                 assert upload("audio", slot, audio)["accepted"]
             assert upload("audio", start, audio)["duplicate"]
