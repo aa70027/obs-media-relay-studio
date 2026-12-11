@@ -138,7 +138,7 @@ namespace Zrmm
                 Error = (error is OperationCanceledException ? I18n.T("زمان اتصال به OBS تمام شد.") : detail) +
                     " · " + settings.ObsHost + ":" + settings.ObsPort + (socketError == null ? "" : " · " + socketError.WebSocketErrorCode);
                 Stage = "error";
-                throw new IOException(I18n.T("اتصال OBS: ") + Error);
+                throw new IOException(I18n.T("اتصال OBS: ") + Error, error);
             }
             finally { gate.Release(); }
         }

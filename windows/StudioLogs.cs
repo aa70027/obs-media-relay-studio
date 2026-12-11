@@ -19,13 +19,18 @@ namespace Zrmm
         public string source { get; set; }
         public string message { get; set; }
         public string version { get; set; }
+        public string code { get; set; }
+        public string operation { get; set; }
+        public string details { get; set; }
 
         public override string ToString()
         {
             DateTime date;
             string label = DateTime.TryParse(time, null, DateTimeStyles.RoundtripKind, out date)
                 ? date.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : time;
-            return label + " [" + level.ToUpperInvariant() + "] [" + source + "] " + message;
+            return label + " [" + level.ToUpperInvariant() + "] [" + source + "] " + message +
+                (String.IsNullOrEmpty(details) ? "" : Environment.NewLine + "DETAILS id=" + id + " code=" + code +
+                    " operation=" + operation + Environment.NewLine + details);
         }
     }
 
@@ -60,7 +65,7 @@ namespace Zrmm
                 else
                 {
                     if (name.EndsWith(".json", StringComparison.Ordinal))
-                        WriteAtomic(target, new JavaScriptSerializer {MaxJsonLength = 16777216}.Serialize(
+                        WriteAtomic(target, new JavaScriptSerializer {MaxJsonLength = 134217728}.Serialize(
                             Read(old).Concat(Read(target)).GroupBy(entry => entry.id).Select(group => group.Last())
                             .OrderBy(entry => entry.time).Reverse().Take(name == "recent-logs.json" ? Capacity : ErrorCapacity).Reverse().ToArray()));
                     else File.AppendAllText(target, File.ReadAllText(old));
@@ -95,7 +100,7 @@ namespace Zrmm
         {
             try
             {
-                var entries = new JavaScriptSerializer {MaxJsonLength = 16777216}
+                var entries = new JavaScriptSerializer {MaxJsonLength = 134217728}
                     .Deserialize<List<StudioLogEntry>>(File.ReadAllText(path));
                 return (entries ?? new List<StudioLogEntry>()).Where(e => e != null && e.id != null &&
                     e.message != null && e.source != null && e.time != null && e.level != null)
@@ -104,16 +109,17 @@ namespace Zrmm
             catch (Exception) { return new List<StudioLogEntry>(); }
         }
 
-        private string Sanitize(string value)
+        private string Sanitize(string value, bool multiline = false, int limit = 2000)
         {
+            value = value ?? "";
             foreach (string sensitive in AdditionalSecrets())
                 if (!String.IsNullOrEmpty(sensitive)) value = value.Replace(sensitive, "[redacted]");
             string token = secret();
             if (!String.IsNullOrEmpty(token)) value = value.Replace(token, "[redacted]");
             value = Regex.Replace(value, "(?i)(Bearer\\s+)\\S+", "$1[redacted]");
             value = Regex.Replace(value, "(?i)((?:password|token|secret|stream[_ -]?key)\\s*[:=]\\s*)(?:\"[^\"]*\"|'[^']*'|\\S+)", "$1[redacted]");
-            value = value.Replace("\r", " ").Replace("\n", " ");
-            return value.Length > 2000 ? value.Substring(0, 2000) : value;
+            if (!multiline) value = value.Replace("\r", " ").Replace("\n", " ");
+            return value.Length > limit ? value.Substring(0, limit / 2) + "\n[details truncated]\n" + value.Substring(value.Length - limit / 2 + 32) : value;
         }
 
         private StudioLogEntry Entry(string level, string source, string message)
@@ -122,11 +128,17 @@ namespace Zrmm
                 level = level, source = source, message = Sanitize(message), version = version};
         }
 
-        public void Add(string level, string source, string message)
+        public void Add(string level, string source, string message, string details = null, string code = null, string operation = null)
         {
             lock (gate)
             {
                 var entry = Entry(level, source, message);
+                entry.code = Sanitize(code ?? (level == "error" ? "reported_error" : ""));
+                entry.operation = Sanitize(operation ?? source);
+                if (level == "error" && details == null)
+                    details = "Source: " + source + "\nOperation: " + entry.operation + "\nReported error: " + message +
+                        "\nOS: " + Environment.OSVersion + "\nCLR: " + Environment.Version;
+                entry.details = details == null ? null : Sanitize(details, true, 16384);
                 recent.Add(entry);
                 if (recent.Count > Capacity) recent.RemoveAt(0);
                 if (level == "error")
@@ -190,7 +202,7 @@ namespace Zrmm
 
         private void PersistPending()
         {
-            try { WriteAtomic(pendingFile, new JavaScriptSerializer {MaxJsonLength = 16777216}.Serialize(pending)); }
+            try { WriteAtomic(pendingFile, new JavaScriptSerializer {MaxJsonLength = 134217728}.Serialize(pending)); }
             catch (IOException error) { StorageError = error.Message; }
             catch (UnauthorizedAccessException error) { StorageError = error.Message; }
         }
@@ -199,7 +211,7 @@ namespace Zrmm
         {
             try
             {
-                var serializer = new JavaScriptSerializer {MaxJsonLength = 16777216};
+                var serializer = new JavaScriptSerializer {MaxJsonLength = 134217728};
                 WriteAtomic(pendingFile, serializer.Serialize(pending));
                 WriteAtomic(recentFile, serializer.Serialize(recent));
                 WriteAtomic(errorFile, serializer.Serialize(errors));

@@ -124,7 +124,7 @@ namespace Zrmm
         {
             if (!SaveSettings()) return;
             try { await obsClient.Refresh(settings); banner.Text = I18n.T("اتصال WebSocket موفق بود."); }
-            catch (Exception error) { banner.Text = error.Message; engine.Log(error.Message, "error", "obs-control"); }
+            catch (Exception error) { banner.Text = error.Message; engine.LogException(error, "ui.obs-control", "obs-control"); }
             PaintStatus();
         }
 
@@ -255,7 +255,7 @@ namespace Zrmm
                 await CheckUpdate(false);
             }
             catch (Exception error)
-            { banner.Text = error.Message; engine.Log(error.ToString(), "error", "startup"); }
+            { banner.Text = error.Message; engine.LogException(error, "ui.startup", "startup"); }
             finally { detected = true; }
         }
 
@@ -325,7 +325,7 @@ namespace Zrmm
                     I18n.T("؛ انکودر=") + settings.Encoder + I18n.T("؛ طول قطعه=") + settings.Seconds);
                 return true;
             }
-            catch (Exception error) { settings.Restore(previous); banner.Text = error.Message; engine.Log(error.Message, "error", "settings"); return false; }
+            catch (Exception error) { settings.Restore(previous); banner.Text = error.Message; engine.LogException(error, "ui.settings", "settings"); return false; }
         }
 
         private Task<bool> StartStream(bool applyInputs = true)
@@ -345,7 +345,7 @@ namespace Zrmm
                 return Task.FromResult(engine.Running);
             }
             catch (Exception error)
-            { engine.GeneralError = error.Message; banner.Text = error.Message; engine.Log(error.Message, "error", "start"); return Task.FromResult(false); }
+            { engine.GeneralError = error.Message; banner.Text = error.Message; engine.LogException(error, "ui.start", "start"); return Task.FromResult(false); }
             finally { stopInProgress = false; PaintStatus(); }
         }
 
@@ -374,7 +374,7 @@ namespace Zrmm
             }
             catch (Exception error)
             {
-                if (!closing && !operation.IsCancellationRequested) { controlWarning = error.Message; engine.Log(error.Message, "error", "obs-control"); }
+                if (!closing && !operation.IsCancellationRequested) { controlWarning = error.Message; engine.LogException(error, "ui.obs-control", "obs-control"); }
             }
             finally
             {
@@ -393,7 +393,7 @@ namespace Zrmm
                 return !engine.Busy;
             }
             catch (Exception error)
-            { engine.GeneralError = error.Message; banner.Text = error.Message; engine.Log(error.Message, "error", "stop"); return false; }
+            { engine.GeneralError = error.Message; banner.Text = error.Message; engine.LogException(error, "ui.stop", "stop"); return false; }
             finally { stopInProgress = false; PaintStatus(); }
         }
 
@@ -495,6 +495,7 @@ namespace Zrmm
                     ? date.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : entry.time;
                 string level = entry.level == "error" ? I18n.T("خطا") : entry.level == "warning" ? I18n.T("هشدار") : I18n.T("رویداد");
                 int row = logTable.Rows.Add(time, level, entry.source, entry.message);
+                logTable.Rows[row].Tag = entry;
                 if (entry.level == "error") logTable.Rows[row].DefaultCellStyle.BackColor = blush;
                 else if (entry.level == "warning") logTable.Rows[row].DefaultCellStyle.BackColor = Color.FromArgb(255, 245, 215);
             }
@@ -507,6 +508,22 @@ namespace Zrmm
         {
             try { engine.Logs.Clear(); logRevision = -1; PaintLogs(); banner.Text = I18n.T("سوابق محلی پاک شد؛ سوابق سرور حفظ می‌شود."); }
             catch (Exception error) { banner.Text = error.Message; }
+        }
+
+        private void ShowLogDetails()
+        {
+            var entry = logTable.CurrentRow == null ? null : logTable.CurrentRow.Tag as StudioLogEntry;
+            if (entry == null) return;
+            using (var dialog = new Form {Text = I18n.T("جزئیات کامل رویداد"), Width = 900, Height = 650,
+                StartPosition = FormStartPosition.CenterParent, MinimizeBox = false})
+            {
+                string text = entry.ToString();
+                var content = new TextBox {Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both,
+                    WordWrap = false, Dock = DockStyle.Fill, Text = text, RightToLeft = RightToLeft.No,
+                    Font = new Font("Consolas", 10)};
+                var copy = ButtonOf(I18n.T("کپی جزئیات"), 140, (s, e) => Clipboard.SetText(text)); copy.Dock = DockStyle.Bottom;
+                dialog.Controls.Add(content); dialog.Controls.Add(copy); dialog.ShowDialog(this);
+            }
         }
 
         private void ExportLogs()
@@ -582,7 +599,7 @@ namespace Zrmm
                     banner.Text += I18n.T(" · تست آپلود ") + await engine.Probe() + " kbps";
             }
             catch (Exception error)
-            { banner.Text = I18n.T("تست: ") + error.Message; engine.Log(error.ToString(), "error", "test"); }
+            { banner.Text = I18n.T("تست: ") + error.Message; engine.LogException(error, "ui.test", "test"); }
         }
 
         private void Rollback()
@@ -613,7 +630,7 @@ namespace Zrmm
                 Exit();
             }
             catch (Exception error)
-            { if (interactive) banner.Text = I18n.T("آپدیت: ") + error.Message; engine.Log(error.Message, "error", "update"); }
+            { if (interactive) banner.Text = I18n.T("آپدیت: ") + error.Message; engine.LogException(error, "ui.update", "update"); }
             finally { update.Enabled = true; }
         }
 

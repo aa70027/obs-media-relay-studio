@@ -193,11 +193,13 @@ namespace Zrmm
             logFilter.SelectedIndexChanged += (s, e) => logRevision = -1;
             logTools.Controls.AddRange(new Control[] {logFilter, ButtonOf(I18n.T("خروجی فایل"), 130, (s, e) => ExportLogs()),
                 ButtonOf(I18n.T("پوشهٔ لاگ"), 130, (s, e) => Process.Start("explorer.exe", Engine.Quote(engine.Logs.Folder))),
-                ButtonOf(I18n.T("پاک‌کردن سوابق"), 145, (s, e) => ClearLogs())});
+                ButtonOf(I18n.T("پاک‌کردن سوابق"), 145, (s, e) => ClearLogs()),
+                ButtonOf(I18n.T("جزئیات خطا"), 130, (s, e) => ShowLogDetails())});
             logTable = new DataGridView {Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
                 RowHeadersVisible = false, BackgroundColor = Color.White, BorderStyle = BorderStyle.None, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCells, AllowUserToResizeRows = false};
             logTable.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            logTable.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) ShowLogDetails(); };
             logTable.Columns.Add(new DataGridViewTextBoxColumn {Name = "time", HeaderText = I18n.T("زمان"), Width = 145});
             logTable.Columns.Add(new DataGridViewTextBoxColumn {Name = "level", HeaderText = I18n.T("نوع"), Width = 70});
             logTable.Columns.Add(new DataGridViewTextBoxColumn {Name = "source", HeaderText = I18n.T("بخش"), Width = 115});

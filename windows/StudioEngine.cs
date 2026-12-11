@@ -86,6 +86,7 @@ namespace Zrmm
         public volatile bool Fresh;
         public volatile int Pending, Expired, Oldest;
         public DateTime? LastAck;
+        public readonly object FileGate = new object();
         public volatile string LastFailureCode, LastFailure;
         public int Attempts;
         public long SentBytes;
@@ -129,7 +130,7 @@ namespace Zrmm
         private readonly object processLock = new object(), priorityLock = new object();
         private readonly CancellationTokenSource diagnostics = new CancellationTokenSource();
         private readonly HttpClient reportHttp = new HttpClient(new HttpClientHandler {AllowAutoRedirect = false})
-            {Timeout = TimeSpan.FromSeconds(5)};
+            {Timeout = TimeSpan.FromSeconds(30)};
         public readonly StudioLogs Logs;
         public volatile string ReportState = I18n.T("در انتظار");
         private readonly HashSet<Process> children = new HashSet<Process>();
@@ -243,6 +244,26 @@ namespace Zrmm
         public void Log(string message, string level = "info", string source = "app")
         {
             Logs.Add(level, source, message);
+        }
+
+        public void LogException(Exception error, string operation, string source = "app", string context = null)
+        {
+            string code = Convert.ToString(error.Data["code"]);
+            if (String.IsNullOrEmpty(code)) code = FailureCode(error);
+            var detail = new StringBuilder();
+            detail.AppendLine("Source: " + source).AppendLine("Operation: " + operation).AppendLine("Code: " + code)
+                .AppendLine("UTC: " + DateTime.UtcNow.ToString("o")).AppendLine("Process: " + Process.GetCurrentProcess().Id)
+                .AppendLine("Thread: " + Thread.CurrentThread.ManagedThreadId).AppendLine("OS: " + Environment.OSVersion)
+                .AppendLine("CLR: " + Environment.Version).AppendLine("Context: " + context);
+            for (Exception item = error; item != null; item = item.InnerException)
+            {
+                detail.AppendLine("Exception: " + item.GetType().FullName + "; HResult=0x" + item.HResult.ToString("X8") + "; message=" + item.Message);
+                var web = item as WebException; if (web != null) detail.AppendLine("WebExceptionStatus: " + web.Status);
+                var socket = item as SocketException; if (socket != null) detail.AppendLine("SocketError: " + socket.SocketErrorCode + "; native=" + socket.NativeErrorCode);
+                foreach (System.Collections.DictionaryEntry value in item.Data) detail.AppendLine(Convert.ToString(value.Key) + ": " + Convert.ToString(value.Value));
+            }
+            detail.AppendLine("Full exception:").AppendLine(error.ToString());
+            Logs.Add("error", source, error.Message + "; code=" + code + "; operation=" + operation, detail.ToString(), code, operation);
         }
 
         public void PrepareReceiver()
@@ -550,8 +571,9 @@ namespace Zrmm
             if (video && Settings.VideoQuality == "Original") encode = "-map 0:v:0 -an -c:v copy";
             return "-hide_banner -nostats -loglevel info -progress pipe:2 -stats_period 1 -y -copyts -use_wallclock_as_timestamps 1 " + input + " " + encode +
                 " -f segment -segment_time " + Settings.Seconds + (video ? " -segment_atclocktime 1" : "") +
-                " -reset_timestamps 1 -segment_format mpegts -segment_list pipe:1 -segment_list_type csv" +
-                " -strftime 1 " + Quote(output);
+                " -reset_timestamps 0 -segment_format mpegts -segment_format_options mpegts_copyts=1" +
+                " -segment_list pipe:1 -segment_list_type csv" +
+                " " + Quote(output);
         }
 
         private void Capture(Track track, CancellationToken token)
@@ -566,12 +588,17 @@ namespace Zrmm
             {
                 string stage = Path.Combine(stageRoot, Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(stage);
+                // Freeze the server clock mapping for this capture run. Refreshing settings
+                // must never move already captured media to a new point on the timeline.
+                File.WriteAllText(Path.Combine(stage, "capture-clock.json"), new JavaScriptSerializer().Serialize(new {
+                    timing = 3, clock_offset = clockOffset, started = (DateTime.UtcNow - Epoch).TotalSeconds}));
                 int profile = quality, closed = 0;
                 long changeAt = 0;
                 bool outputOpened = false;
                 long lastProgress = 0;
                 var outputTail = new Queue<string>();
                 var outputGate = new object();
+                DateTime retriedFiles = DateTime.UtcNow;
                 try
                 {
                     track.Recording = track == Video || Settings.AudioSource == "OBS" ? I18n.T("در انتظار OBS") : I18n.T("در حال اتصال به ورودی");
@@ -579,7 +606,7 @@ namespace Zrmm
                     Log(I18n.T("شروع FFmpeg؛ ورودی=") + (track == Video || Settings.AudioSource == "OBS" ? Settings.InputUrl : Settings.AudioSource) +
                         (track == Video ? I18n.T("؛ انکودر=") + selectedEncoder + I18n.T("؛ کیفیت=") + Quality : ""), "info", track.Name);
                     using (var process = StartProcess(Ffmpeg,
-                        CaptureArguments(track, Path.Combine(stage, "%Y%m%d_%H%M%S.ts"), profile), true))
+                        CaptureArguments(track, Path.Combine(stage, "segment-%09d.ts"), profile), true))
                     {
                         lifetime.Own(process);
                         lock (processLock) children.Add(process);
@@ -600,7 +627,13 @@ namespace Zrmm
                                     if (track == Video && profile != quality) Interlocked.Exchange(ref changeAt, Now());
                                 }
                                 catch (Exception error)
-                                { track.CaptureError = error.Message; Log(error.Message, "error", track.Name); }
+                                {
+                                    track.CaptureError = error.Message;
+                                    string tail; lock (outputGate) tail = String.Join(Environment.NewLine, outputTail);
+                                    LogException(error, "capture.segment", track.Name, "pid=" + process.Id + "; csv=" + e.Data +
+                                        "; input=" + (track == Video || Settings.AudioSource == "OBS" ? Settings.InputUrl : Settings.AudioSource) +
+                                        "; encoder=" + (track == Video ? selectedEncoder : "aac") + "; stage=" + stage + "\nFFmpeg:\n" + tail);
+                                }
                             };
                             process.ErrorDataReceived += (s, e) =>
                             {
@@ -610,7 +643,7 @@ namespace Zrmm
                                 {
                                     long value;
                                     if (Int64.TryParse(e.Data.Substring(progressKey.Length).Trim(), out value) && value > lastProgress)
-                                    { lastProgress = value; track.MarkInput(); track.CaptureError = null; track.Recording = I18n.T("فعال"); }
+                                    { lastProgress = value; track.MarkInput(); track.Recording = I18n.T("فعال"); }
                                     return;
                                 }
                                 if (Regex.IsMatch(e.Data, "^(fps|stream_[0-9]+_[0-9]+_q|bitrate|total_size|out_time|out_time_us|out_time_ms|dup_frames|drop_frames|speed|progress|frame)=")) return;
@@ -623,10 +656,11 @@ namespace Zrmm
                                 lock (outputGate)
                                 {
                                     outputTail.Enqueue(e.Data);
-                                    if (outputTail.Count > 12) outputTail.Dequeue();
+                                    if (outputTail.Count > 60) outputTail.Dequeue();
                                 }
                                 if (Regex.IsMatch(e.Data, "error|failed|refused|timed out|could not", RegexOptions.IgnoreCase))
-                                    Log(e.Data, "error", track.Name);
+                                    LogException(new IOException(e.Data), "capture.ffmpeg", track.Name,
+                                        "pid=" + process.Id + "; stage=" + stage + "; encoder=" + (track == Video ? selectedEncoder : "aac"));
                                 else if (e.Data.Contains("Stream #") || e.Data.Contains("Input #") || e.Data.Contains("Output #"))
                                     Log(e.Data, "info", track.Name);
                             };
@@ -634,6 +668,8 @@ namespace Zrmm
                             process.BeginErrorReadLine();
                             while (!token.IsCancellationRequested && !process.WaitForExit(250))
                             {
+                                if (track == Audio && (DateTime.UtcNow - retriedFiles).TotalSeconds >= 2)
+                                { retriedFiles = DateTime.UtcNow; RetryClosedAudio(stage); }
                                 if (Interlocked.Read(ref changeAt) != 0)
                                 {
                                     process.StandardInput.WriteLine("q");
@@ -666,7 +702,8 @@ namespace Zrmm
                         track.CaptureError = error.Message;
                         track.Fresh = false;
                         track.State = "error";
-                        Log(error.Message, "error", track.Name);
+                        LogException(error, "capture.process", track.Name, "stage=" + stage + "; encoder=" + (track == Video ? selectedEncoder : "aac") +
+                            "; closed_segments=" + closed + "; last_progress=" + lastProgress);
                         if (track == Video && Settings.Encoder == "Auto" && selectedEncoder != "libx264" &&
                             outputOpened && closed == 0 && ++stalledEncoder >= 2)
                         {
@@ -687,28 +724,45 @@ namespace Zrmm
         }
 
         private void QueueSegment(Track track, string stage, string csv)
+        { lock (track.FileGate) QueueSegmentCore(track, stage, csv); }
+
+        private void QueueSegmentCore(Track track, string stage, string csv)
         {
-            var fields = Regex.Match(csv, "(?:^|[/\\\\])([0-9]{8}_[0-9]{6}\\.ts)\"?,([0-9.]+),([0-9.]+)$");
+            var fields = Regex.Match(csv, "(?:^|[/\\\\])((?:segment-[0-9]+|[0-9]{8}_[0-9]{6})\\.ts)\"?,([0-9.]+),([0-9.]+)$");
             if (!fields.Success) throw new InvalidDataException(I18n.T("فهرست قطعهٔ FFmpeg نامعتبر است."));
             double start = Double.Parse(fields.Groups[2].Value, CultureInfo.InvariantCulture);
             double end = Double.Parse(fields.Groups[3].Value, CultureInfo.InvariantCulture);
             string name = fields.Groups[1].Value, source = Path.Combine(stage, name);
-            // The segment muxer labels the first absolute-PTS CSV entry as starting at zero.
-            // Recover its real start from measured media duration instead of discarding it.
-            if (start == 0 && end > 1000000000)
+            if (track == Audio) File.WriteAllText(source + ".closed.json", new JavaScriptSerializer().Serialize(new {csv = csv}));
+            WaitForSegment(source, track.Name, 4000);
+            double offset = clockOffset;
+            string captureClock = Path.Combine(stage, "capture-clock.json");
+            if (File.Exists(captureClock))
+            {
+                var clock = Object(File.ReadAllText(captureClock));
+                offset = Convert.ToDouble(clock["clock_offset"], CultureInfo.InvariantCulture);
+                double measuredStart, measuredDuration;
+                ProbeInterval(source, track == Video ? "v:0" : "a:0", out measuredStart, out measuredDuration);
+                // MPEG-TS uses a wrapping 33-bit / 90 kHz clock. The CSV retains the
+                // epoch, while the actual first packet supplies the accurate media start.
+                start = UnwrapTimestamp(measuredStart, end > 1000000000 ? end : Convert.ToDouble(clock["started"]));
+                end = start + measuredDuration;
+            }
+            // Legacy capture folders used reset timestamps and need their original recovery.
+            else if (start == 0 && end > 1000000000)
                 start = end - ProbeDuration(source, track.Name == "video" ? "v:0" : "a:0");
             double duration = end - start;
             if (!(track == Audio ? PositiveDuration(duration) : ValidDuration(duration, Settings.Seconds)))
                 throw new InvalidDataException(I18n.T("مدت قطعه نامعتبر است؛ مدت واقعی=") +
                     duration.ToString("0.000", CultureInfo.InvariantCulture) + I18n.T("؛ مدت تنظیم‌شده=") + Settings.Seconds);
-            double stamp = start + clockOffset;
+            double stamp = start + offset;
             if (track == Audio)
             {
                 File.WriteAllText(source + ".timing.json", new JavaScriptSerializer().Serialize(new {stamp = stamp, duration = duration}));
                 if (duration > Settings.Seconds * 4 || new FileInfo(source).Length > 16 * 1024 * 1024)
                 {
                     try { SplitAudio(source, stamp, duration); track.CaptureError = null; return; }
-                    catch (Exception error) { Log("Audio split failed; original retained for upload: " + error.Message, "error", "audio-recovery"); }
+                    catch (Exception error) { LogException(error, "capture.audio_split", "audio-recovery", "source=" + source + "; original_retained=true"); }
                 }
             }
             QueueFile(track, source, stamp, duration);
@@ -718,13 +772,14 @@ namespace Zrmm
         {
             int seconds = Settings.Seconds;
             string name = Path.GetFileName(source);
-            if (!File.Exists(source) || new FileInfo(source).Length < 376)
-                throw new InvalidDataException(I18n.T("فایل قطعه کامل نشده یا خالی است: ") + name);
+            WaitForSegment(source, track.Name, 4000);
             long bytes = new FileInfo(source).Length;
             string destination = Path.Combine(track.Queue, stamp.ToString("F6", CultureInfo.InvariantCulture) + "-" +
-                duration.ToString("F6", CultureInfo.InvariantCulture) + "-" + seconds + ".ts");
+                duration.ToString("F6", CultureInfo.InvariantCulture) + "-" + seconds + "-" + Guid.NewGuid().ToString("N") + "-" +
+                Epoch.AddSeconds(stamp).ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture) + ".ts");
             MoveClosedSegment(source, destination);
             if (File.Exists(source + ".timing.json")) File.Delete(source + ".timing.json");
+            if (File.Exists(source + ".closed.json")) File.Delete(source + ".closed.json");
             track.CaptureError = null;
             Log(I18n.T("قطعه وارد صف شد: ") + Path.GetFileName(destination) + I18n.T("؛ ") +
                 bytes + I18n.T(" بایت."), "info", track.Name);
@@ -736,6 +791,43 @@ namespace Zrmm
         internal static bool PositiveDuration(double value)
         { return !Double.IsNaN(value) && !Double.IsInfinity(value) && value > 0; }
 
+        internal static void WaitForSegment(string path, string track, int milliseconds)
+        {
+            var waited = Stopwatch.StartNew(); Exception last = null; long length = -1; string state = "missing";
+            while (true)
+            {
+                try
+                {
+                    using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                    {
+                        length = file.Length; state = length == 0 ? "empty" : length < 376 ? "too_short" : "ready";
+                        if (length >= 376)
+                        {
+                            int first = file.ReadByte(); file.Position = 188; int next = file.ReadByte();
+                            if (first == 0x47 && next == 0x47) return;
+                            state = "invalid_transport_header";
+                        }
+                    }
+                    last = new InvalidDataException("Transport stream is not ready: " + state);
+                }
+                catch (FileNotFoundException error) { state = "missing"; last = error; }
+                catch (DirectoryNotFoundException error) { state = "directory_missing"; last = error; }
+                catch (IOException error) { state = "locked_or_io_error"; last = error; }
+                catch (UnauthorizedAccessException error) { state = "access_denied"; last = error; }
+                if (waited.ElapsedMilliseconds >= milliseconds || state == "access_denied")
+                {
+                    var error = new IOException(I18n.T("آماده‌سازی فایل قطعه ناموفق بود؛ علت: ") + state + "; bytes=" + length +
+                        "; waited_ms=" + waited.ElapsedMilliseconds + "; path=" + path, last);
+                    error.Data["code"] = "segment_" + state;
+                    error.Data["operation"] = "capture.file_ready";
+                    error.Data["file"] = path; error.Data["track"] = track;
+                    error.Data["bytes"] = length; error.Data["wait_ms"] = waited.ElapsedMilliseconds;
+                    throw error;
+                }
+                Thread.Sleep(25);
+            }
+        }
+
         private void SplitAudio(string source, double stamp, double duration)
         {
             string split = Path.Combine(Settings.Folder, "RecoverySplit", Guid.NewGuid().ToString("N"));
@@ -743,7 +835,7 @@ namespace Zrmm
             try
             {
                 string list = Path.Combine(split, "parts.csv");
-                using (var process = StartProcess(Ffmpeg, "-hide_banner -loglevel error -nostdin -y -i " + Quote(source) +
+                using (var process = StartProcess(Ffmpeg, "-hide_banner -loglevel error -nostdin -y -copyts -start_at_zero -i " + Quote(source) +
                     " -map 0:a:0 -vn -c:a copy -f segment -segment_time " + Settings.Seconds +
                     " -reset_timestamps 1 -segment_list_type csv -segment_list " + Quote(list) + " " + Quote(Path.Combine(split, "part-%06d.ts")), false))
                 {
@@ -764,6 +856,7 @@ namespace Zrmm
                 if (queued == 0) throw new InvalidDataException("Audio recovery produced no media");
                 File.Delete(source);
                 if (File.Exists(source + ".timing.json")) File.Delete(source + ".timing.json");
+                if (File.Exists(source + ".closed.json")) File.Delete(source + ".closed.json");
                 Log("Long audio preserved and remuxed without re-encoding: " + duration.ToString("F3", CultureInfo.InvariantCulture) +
                     " s; queued=" + queued, "info", "audio-recovery");
             }
@@ -776,6 +869,11 @@ namespace Zrmm
             {
                 try
                 {
+                    if (File.Exists(source + ".closed.json"))
+                    {
+                        QueueSegment(Audio, stage, Convert.ToString(Object(File.ReadAllText(source + ".closed.json"))["csv"]));
+                        continue;
+                    }
                     double duration, stamp;
                     string timing = source + ".timing.json";
                     if (File.Exists(timing))
@@ -784,17 +882,53 @@ namespace Zrmm
                     }
                     else
                     {
-                        duration = ProbeDuration(source, "a:0");
-                        stamp = (File.GetCreationTimeUtc(source) - Epoch).TotalSeconds + clockOffset;
+                        string captureClock = Path.Combine(stage, "capture-clock.json");
+                        if (File.Exists(captureClock))
+                        {
+                            var clock = Object(File.ReadAllText(captureClock)); double measuredStart;
+                            ProbeInterval(source, "a:0", out measuredStart, out duration);
+                            stamp = UnwrapTimestamp(measuredStart, (File.GetLastWriteTimeUtc(source) - Epoch).TotalSeconds) +
+                                Convert.ToDouble(clock["clock_offset"], CultureInfo.InvariantCulture);
+                        }
+                        else
+                        {
+                            duration = ProbeDuration(source, "a:0");
+                            stamp = (File.GetCreationTimeUtc(source) - Epoch).TotalSeconds + clockOffset;
+                        }
                     }
                     if (!PositiveDuration(duration)) throw new InvalidDataException("Audio duration unavailable");
                     if (duration > Settings.Seconds * 4 || new FileInfo(source).Length > 16 * 1024 * 1024) SplitAudio(source, stamp, duration);
                     else QueueFile(Audio, source, stamp, duration);
                     Log("Recovered captured audio after interruption: " + Path.GetFileName(source), "info", "audio-recovery");
                 }
-                catch (Exception error) { Log("Captured audio kept on disk; recovery pending: " + source + "; " + error.Message, "error", "audio-recovery"); }
+                catch (Exception error) { LogException(error, "capture.recovery", "audio-recovery", "source=" + source + "; retained=true"); }
             }
-            if (!Directory.EnumerateFileSystemEntries(stage).Any()) Directory.Delete(stage);
+            if (!Directory.EnumerateFiles(stage, "*.ts").Any())
+            {
+                string captureClock = Path.Combine(stage, "capture-clock.json");
+                if (File.Exists(captureClock)) File.Delete(captureClock);
+                if (!Directory.EnumerateFileSystemEntries(stage).Any()) Directory.Delete(stage);
+            }
+        }
+
+        private void RetryClosedAudio(string stage)
+        {
+            foreach (string metadata in Directory.GetFiles(stage, "*.closed.json"))
+            {
+                try
+                {
+                    string source = metadata.Substring(0, metadata.Length - ".closed.json".Length);
+                    lock (Audio.FileGate)
+                    {
+                        if (!File.Exists(metadata)) continue;
+                        WaitForSegment(source, "audio", 0);
+                        QueueSegment(Audio, stage, Convert.ToString(Object(File.ReadAllText(metadata))["csv"]));
+                    }
+                }
+                catch (IOException) { /* Initial failure already has a detailed report. Retain the file for retry. */ }
+                catch (UnauthorizedAccessException) { }
+                catch (Exception error) { LogException(error, "capture.closed_retry", "audio-recovery", "metadata=" + metadata); }
+            }
         }
 
         internal static void MoveClosedSegment(string source, string destination)
@@ -820,6 +954,37 @@ namespace Zrmm
 
         internal static bool ValidDuration(double duration, int target)
         { return !Double.IsNaN(duration) && !Double.IsInfinity(duration) && duration > 0 && duration - target <= 3 * target + 0.000001; }
+
+        internal static double UnwrapTimestamp(double value, double reference)
+        {
+            const double period = 8589934592.0 / 90000;
+            return value + Math.Round((reference - value) / period) * period;
+        }
+
+        private static void ProbeInterval(string path, string stream, out double start, out double duration)
+        {
+            using (var probe = StartProcess(Ffprobe, "-v error -select_streams " + stream +
+                " -show_entries stream=start_time,duration -of json " + Quote(path), false))
+            {
+                var output = probe.StandardOutput.ReadToEndAsync(); var error = probe.StandardError.ReadToEndAsync();
+                if (!probe.WaitForExit(8000)) { Kill(probe); throw new IOException("Media interval probe timed out"); }
+                try
+                {
+                    if (probe.ExitCode != 0) throw new InvalidDataException(error.Result);
+                    var values = (System.Collections.IList)Object(output.Result)["streams"];
+                    var media = (Dictionary<string, object>)values[0];
+                    start = Double.Parse(Convert.ToString(media["start_time"]), CultureInfo.InvariantCulture);
+                    duration = Double.Parse(Convert.ToString(media["duration"]), CultureInfo.InvariantCulture);
+                    if (Double.IsNaN(start) || Double.IsInfinity(start) || !PositiveDuration(duration))
+                        throw new InvalidDataException("Invalid packet interval");
+                }
+                catch (Exception failure)
+                {
+                    var failureDetail = new InvalidDataException("Media interval probe failed; file=" + path + "; stream=" + stream + "; stderr=" + error.Result, failure);
+                    failureDetail.Data["code"] = "media_interval_unavailable"; throw failureDetail;
+                }
+            }
+        }
 
         private static double ProbeDuration(string path, string stream)
         {
@@ -904,7 +1069,7 @@ namespace Zrmm
                     track.Sending = I18n.T("خطای ارسال");
                     track.State = "error";
                     if (track == Video) Adapt(true);
-                    if (!error.Data.Contains("upload_logged")) ReportFailure(track, FailureCode(error), error.Message, null);
+                    if (!error.Data.Contains("upload_logged")) ReportFailure(track, FailureCode(error), error.Message, null, error);
                     retryDelay = 1200;
                 }
                 await Task.Delay(retryDelay, token).ConfigureAwait(false);
@@ -924,15 +1089,22 @@ namespace Zrmm
             }
         }
 
-        private void ReportFailure(Track track, string code, string detail, string context)
+        private void ReportFailure(Track track, string code, string detail, string context, Exception error = null)
         {
             bool changed = track.LastFailureCode != code;
             track.LastFailureCode = code; track.LastFailure = detail;
             if (changed || (DateTime.UtcNow - track.LastFailureAt).TotalSeconds >= 15)
             {
                 track.LastFailureAt = DateTime.UtcNow;
-                Log(I18n.T("آپلود انجام نشد؛ علت: ") + FailureText(code) + "; reason=" + code + "; " + detail + "; queue=" + track.Pending +
-                    "; oldest=" + track.Oldest + " s; " + context, "error", track.Name + "-upload");
+                if (error == null)
+                    Log(I18n.T("آپلود انجام نشد؛ علت: ") + FailureText(code) + "; reason=" + code + "; " + detail + "; queue=" + track.Pending +
+                        "; oldest=" + track.Oldest + " s; " + context, "error", track.Name + "-upload");
+                else
+                {
+                    error.Data["code"] = code;
+                    LogException(error, "upload." + code, track.Name + "-upload", "reason=" + code + "; " + context +
+                        "; queue=" + track.Pending + "; oldest=" + track.Oldest);
+                }
             }
         }
 
@@ -975,7 +1147,7 @@ namespace Zrmm
                     else if (files.Length > 0) ReportQueue(AudioArchive);
                 }
                 catch (OperationCanceledException) { if (token.IsCancellationRequested) return; }
-                catch (Exception error) { ReportFailure(AudioArchive, FailureCode(error), error.Message, "deferred audio retained locally"); }
+                catch (Exception error) { if (!error.Data.Contains("upload_logged")) ReportFailure(AudioArchive, FailureCode(error), error.Message, "deferred audio retained locally", error); }
                 await Task.Delay(1500, token).ConfigureAwait(false);
             }
         }
@@ -1123,7 +1295,7 @@ namespace Zrmm
                         "; elapsed=" + stopwatch.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture) +
                         " s; bytes_sent=" + Interlocked.Read(ref sent) + "/" + file.Length + "; destination=" + Url("api/upload").GetLeftPart(UriPartial.Path);
                     track.UploadError = reason + "; " + error.Message;
-                    ReportFailure(track, reason, error.Message, detail);
+                    ReportFailure(track, reason, error.Message, detail, error);
                     if (reason == "audio_priority" || reason == "live_audio_priority") return;
                     var failure = new IOException(reason + "; " + detail + "; " + error.Message, error);
                     failure.Data["upload_logged"] = true;
@@ -1256,7 +1428,7 @@ namespace Zrmm
                 {
                     ServerError = I18n.T("ارتباط با سرور: ") + error.Message;
                     ServerOnline = false;
-                    Log(ServerError, "error", "server");
+                    LogException(error, "server.heartbeat", "server", "destination=" + Settings.Server);
                 }
                 await Task.Delay(4500, token).ConfigureAwait(false);
             }
@@ -1274,7 +1446,15 @@ namespace Zrmm
                     else if (String.IsNullOrWhiteSpace(Settings.Token)) ReportState = I18n.T("کلید اتصال لازم است");
                     else
                     {
-                        var body = new JavaScriptSerializer().Serialize(new {entries = entries.Take(Audio.Pending > 1 ? 2 : 10).ToArray()});
+                        var serializer = new JavaScriptSerializer();
+                        var batch = new List<StudioLogEntry>(); int bytes = 0;
+                        foreach (var entry in entries.Take(Audio.Pending > 1 ? 2 : 10))
+                        {
+                            int size = Encoding.UTF8.GetByteCount(serializer.Serialize(entry));
+                            if (batch.Count > 0 && bytes + size > 32768) break;
+                            batch.Add(entry); bytes += size;
+                        }
+                        var body = serializer.Serialize(new {entries = batch.ToArray()});
                         using (var request = Request("api/errors", new StringContent(body, Encoding.UTF8, "application/json")))
                         using (var response = await reportHttp.SendAsync(request, token).ConfigureAwait(false))
                         {
@@ -1294,7 +1474,7 @@ namespace Zrmm
                     ReportState = I18n.T("ارسال خطاها ناموفق؛ برای تلاش مجدد ذخیره شده‌اند");
                     if (lastFailure != error.Message)
                     {
-                        Log(I18n.T("ارسال گزارش خطا: ") + error.Message, "warning", "diagnostics");
+                        LogException(error, "diagnostics.report", "diagnostics", "pending=" + Logs.PendingCount);
                         lastFailure = error.Message;
                     }
                 }

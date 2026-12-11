@@ -32,8 +32,8 @@ internal static class TestLogs
         restored.Dispose();
         using (var check = new StudioLogs(folder, () => secret))
             if (check.PendingCount != 490) throw new Exception("Acknowledgment was not persistent");
-        if (File.ReadLines(Path.Combine(logFolder, "studio.log")).Count() != 2000 ||
-            File.ReadLines(Path.Combine(logFolder, "errors.log")).Count() != 500)
+        if (File.ReadLines(Path.Combine(logFolder, "studio.log")).Count(line => System.Text.RegularExpressions.Regex.IsMatch(line, "^[0-9]{4}-.*\\[(INFO|ERROR|WARNING)\\]")) != 2000 ||
+            File.ReadLines(Path.Combine(logFolder, "errors.log")).Count(line => System.Text.RegularExpressions.Regex.IsMatch(line, "^[0-9]{4}-.*\\[ERROR\\]")) != 500)
             throw new Exception("Text log exceeded capacity");
         Console.WriteLine("PASS: 2000 logs, 500 separate errors, secret redaction, restart persistence, durable error acknowledgments.");
         using (var cleared = new StudioLogs(folder, () => secret)) cleared.Clear();

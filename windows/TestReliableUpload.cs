@@ -66,7 +66,7 @@ internal static class TestReliableUpload
             if (failed != expectedFailure || File.Exists(path) != expectedFailure) throw new Exception("ACK/file-retention failure: " + mode);
             if (expectedFailure)
             {
-                if (!engine.Logs.Errors().Any(entry => entry.message.Contains("bytes_sent=") && entry.message.Contains("reason=")))
+                if (!engine.Logs.Errors().Any(entry => ((entry.details ?? "") + entry.message).Contains("bytes_sent=") && ((entry.details ?? "") + entry.message).Contains("reason=")))
                     throw new Exception("Upload cause and progress context missing from errors");
                 settings.Server = args[4];
                 ((Task)method.Invoke(engine, new object[] {track, new FileInfo(path), CancellationToken.None})).GetAwaiter().GetResult();

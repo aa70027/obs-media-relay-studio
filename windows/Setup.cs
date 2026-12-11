@@ -445,7 +445,7 @@ internal sealed class SetupWindow : Form
             Result = 1;
             progress.Style = ProgressBarStyle.Blocks;
             status.Text = I18n.T("عملیات با خطا متوقف شد.");
-            Write(error.Message, true);
+            Write(error.ToString(), true);
         }
         finally { busy = false; Enable(true); }
     }
