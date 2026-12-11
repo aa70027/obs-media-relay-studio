@@ -9,7 +9,9 @@ def prepare(origin, folder, duration, sources):
         if isinstance(parts, str):  # Old senders still use fixed-slot metadata.
             result[track] = parts
             continue
-        inputs, filters, labels = [], [], []
+        # Disable FFmpeg's automatic MPEG-TS discontinuity correction (>10 s).
+        # Such a correction would erase a real outage before our filters see it.
+        inputs, filters, labels = ["-copyts"], [], []
         rate = 48000 if track == "audio" else 25
         total = round(duration * rate)
         cursor = 0
@@ -45,14 +47,21 @@ def prepare(origin, folder, duration, sources):
             offset = part["offset"] + (begin / rate - part["at"])
             length = end - begin
             if track == "audio":
-                append(f"[{index}:a]aresample=48000,atrim=start={offset:.9f}:duration={length / rate:.9f},"
+                # Materialize timestamp gaps BEFORE trimming or concatenating. PCM output has
+                # no packet timestamps: without async, a 3 s input outage compresses time
+                # and advances every subsequent sound by 3 s relative to the video.
+                append(f"[{index}:a]asetpts=PTS-STARTPTS,aresample=48000:async=1:min_hard_comp=0.001:first_pts=0,"
+                       f"atrim=start={offset:.9f}:duration={length / rate:.9f},"
                        f"asetpts=PTS-STARTPTS,apad,atrim=end_sample={length},aformat=channel_layouts=stereo")
             else:
                 # Extend only until the next available frame interval, retaining the last actual frame.
                 following = round(parts[i + 1]["at"] * rate) if i + 1 < len(parts) else total
                 padded_end = max(end, min(total, following))
-                append(f"[{index}:v]trim=start={offset:.9f}:duration={length / rate:.9f},setpts=PTS-STARTPTS,"
-                       f"fps=25,{scale},tpad=stop_mode=clone:stop_duration={duration},trim=end_frame={padded_end - begin}")
+                # Fill internal frame gaps on the ORIGINAL time axis before seeking.
+                # Trimming first would shift the first post-gap frame to slot start.
+                append(f"[{index}:v]setpts=PTS-STARTPTS,fps=25:start_time=0,"
+                       f"trim=start={offset:.9f}:duration={length / rate:.9f},setpts=PTS-STARTPTS,"
+                       f"{scale},tpad=stop_mode=clone:stop_duration={duration},trim=end_frame={padded_end - begin}")
                 end = padded_end
             cursor = end
         if track == "audio" and cursor < total:

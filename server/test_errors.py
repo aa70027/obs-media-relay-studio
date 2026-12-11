@@ -53,6 +53,17 @@ def test(client=None):
             assert len(rows) == 500
             assert rows[0]["message"].startswith("509 ") and rows[-1]["message"].startswith("10 ")
             assert all(upload not in row["message"] and "private" not in row["message"] for row in rows)
+            detailed = entry(511)
+            detailed.update(code="segment_empty", operation="capture.file_ready",
+                details="Observed file size: 0\nInner exception: IOException\npassword=private\n" + "x" * 6000 + "\nCAUSE-END")
+            call(upload, [detailed])
+            saved = call(control)["entries"][0]
+            assert saved["code"] == "segment_empty" and saved["operation"] == "capture.file_ready"
+            assert saved["details"].endswith("CAUSE-END") and "private" not in saved["details"] and "\n" in saved["details"]
+            legacy = entry(512);legacy.update(code=None,operation=None,details=None)
+            call(upload,[legacy])
+            rows = call(control)["entries"]
+            print("PASS: full multiline error details, cause codes and operation survive authenticated transport and secret redaction; legacy pending logs remain compatible")
             call(upload, entries[:10])
             assert call(control)["entries"] == rows
             if client:

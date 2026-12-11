@@ -130,6 +130,16 @@ async function refreshErrors() {
                 cell.textContent = value;
                 row.append(cell);
             }
+            if (entry.details || entry.code || entry.operation) {
+                const diagnostic = document.createElement('details');
+                const summary = document.createElement('summary'); summary.textContent = 'نمایش دلیل و جزئیات کامل';
+                const text = ['id: ' + entry.id, 'code: ' + (entry.code || '—'), 'operation: ' + (entry.operation || entry.source), entry.details || entry.message].join('\n');
+                const pre = document.createElement('pre'); pre.textContent = text;
+                pre.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;max-height:420px;overflow:auto';
+                const copy = document.createElement('button'); copy.type = 'button'; copy.textContent = 'کپی جزئیات';
+                copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(text); copy.textContent = 'کپی شد'; } catch { copy.textContent = 'متن را انتخاب و کپی کنید'; } });
+                diagnostic.append(summary, copy, pre); row.lastElementChild.append(diagnostic);
+            }
             errorRows.append(row);
         }
     } catch {

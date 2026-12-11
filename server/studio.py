@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import traceback
 import uuid
 from urllib.parse import urlsplit
 from transport import continue_transport
@@ -37,6 +38,7 @@ class Origin:
         self.link_secret = link_secret or hashlib.sha256((self.control_token + "/view").encode()).hexdigest()
         self.spool, self.media, self.audio_archive = root / "spool", root / "media", root / "audio-archive"
         self.issue_times = {}
+        self.audio_gap_slot = None
         for folder in (self.spool, self.media, self.audio_archive):
             folder.mkdir(parents=True, exist_ok=True)
         self.db = root / "studio.sqlite3"
@@ -72,6 +74,9 @@ class Origin:
                 db.execute("ALTER TABLE uploads ADD COLUMN timing INTEGER NOT NULL DEFAULT 1")
                 db.execute("ALTER TABLE uploads ADD COLUMN target INTEGER NOT NULL DEFAULT 5")
             db.execute("CREATE INDEX IF NOT EXISTS uploads_interval ON uploads(track,stamp,duration)")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(error_logs)")}
+            for name in ("code", "operation", "details"):
+                if name not in columns: db.execute(f"ALTER TABLE error_logs ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
         self.target_duration = 5
         self.traffic = TrafficMeter(self.db)
         self.write_playlists()
@@ -113,24 +118,25 @@ class Origin:
             if parsed.tzinfo is None:
                 raise ValueError("Error time must include timezone")
             values = []
-            for name, limit in (("source", 64), ("version", 32), ("message", 2000)):
+            for name, limit in (("source", 64), ("version", 32), ("message", 2000), ("code", 128), ("operation", 256), ("details", 16384)):
                 value = entry.get(name, "")
+                if value is None and name in ("code", "operation", "details"): value = ""
                 if not isinstance(value, str):
                     raise ValueError("Invalid error field")
                 value = value.replace(self.token, "[redacted]").replace(self.control_token, "[redacted]")
                 value = re.sub(r"(?i)(Bearer\s+)\S+", r"\1[redacted]", value)
                 value = re.sub(r'(?i)((?:password|token|secret|stream[_ -]?key)\s*[:=]\s*)(?:"[^"]*"|\S+)',
                                r"\1[redacted]", value)
-                values.append(value.replace("\r", " ").replace("\n", " ")[:limit])
+                values.append((value if name == "details" else value.replace("\r", " ").replace("\n", " "))[:limit])
             cleaned.append((uid, parsed.astimezone(timezone.utc).isoformat(), *values))
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
-            for uid, occurred, source, version, message in cleaned:
+            for uid, occurred, source, version, message, code, operation, details in cleaned:
                 inserted = db.execute("INSERT OR IGNORE INTO error_receipts VALUES (?, ?)", (uid, int(time.time())))
                 if inserted.rowcount:
-                    db.execute("INSERT INTO error_logs (uid,occurred,received,source,version,message) "
-                               "VALUES (?, ?, ?, ?, ?, ?)",
-                               (uid, occurred, int(time.time()), source, version, message))
+                    db.execute("INSERT INTO error_logs (uid,occurred,received,source,version,message,code,operation,details) "
+                               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                               (uid, occurred, int(time.time()), source, version, message, code, operation, details))
             db.execute("DELETE FROM error_logs WHERE serial NOT IN "
                        "(SELECT serial FROM error_logs ORDER BY serial DESC LIMIT 500)")
             db.execute("DELETE FROM error_receipts WHERE rowid NOT IN "
@@ -139,24 +145,32 @@ class Origin:
 
     def errors(self):
         with self.connection() as db:
-            rows = db.execute("SELECT uid,occurred,received,source,version,message FROM error_logs "
+            rows = db.execute("SELECT uid,occurred,received,source,version,message,code,operation,details FROM error_logs "
                               "ORDER BY serial DESC LIMIT 500").fetchall()
-        return [dict(zip(("id", "time", "received", "source", "version", "message"), row)) for row in rows]
+        return [dict(zip(("id", "time", "received", "source", "version", "message", "code", "operation", "details"), row)) for row in rows]
 
     def log_error(self, source, error):
         detail = str(error)
         if isinstance(error, subprocess.CalledProcessError) and error.stderr:
             detail = error.stderr.decode("utf-8", errors="replace")[-2000:]
         entry = {"id": uuid.uuid4().hex, "time": datetime.now(timezone.utc).isoformat(), "level": "error",
-                 "source": "server/" + source, "version": "1.3.3", "message": detail}
+                 "source": "server/" + source, "version": "1.3.5", "message": detail,
+                 "code": type(error).__name__ if isinstance(error, Exception) else "reported_error", "operation": source,
+                 "details": "Source: server/" + source + "\nProcess: " + str(os.getpid()) + "\n" +
+                    (''.join(traceback.format_exception(type(error), error, error.__traceback__)) if isinstance(error, Exception) else str(error)) + "\n" + detail}
+        if isinstance(error, subprocess.CalledProcessError) and error.stderr:
+            entry["details"] += "\nFFmpeg stderr:\n" + error.stderr.decode("utf-8", errors="replace")[-12000:]
         self.record_errors([entry])
         print(f"{source}: {entry['message']}", flush=True)
 
-    def issue(self, source, message, interval=30):
+    def issue(self, source, message, interval=30, error=None):
         now = time.time()
         if now - self.issue_times.get(source, 0) >= interval:
             self.issue_times[source] = now
-            self.log_error(source, message)
+            if error is not None:
+                wrapped = RuntimeError(message); wrapped.__cause__ = error
+                self.log_error(source, wrapped)
+            else: self.log_error(source, message)
 
     def archive_audio(self, stamp, duration, content):
         digest = hashlib.sha256(content).hexdigest()
@@ -345,6 +359,19 @@ class Origin:
                 pieces.append({"filename": filename, "offset": begin - stamp, "at": begin - start, "duration": end - begin})
                 cursor = end
             if pieces: sources[track] = pieces
+        pulse = self.get("heartbeat", {})
+        sound = pulse.get("audio", {})
+        audio_expected = pulse.get("radio_enabled", True) and (sound.get("recording") or sound.get("queue", 0) > 0)
+        missing_audio = target - sum(part["duration"] for part in sources.get("audio", []))
+        if audio_expected and missing_audio > 0.1:
+            # Keep both tracks on the same timeline while a late closed audio file is being retried.
+            if time.time() < start + target + self.buffer() + min(5, target):
+                return None
+            if self.audio_gap_slot != start:
+                self.audio_gap_slot = start
+                self.log_error("audio-coverage", RuntimeError("Audio is missing at playback deadline; " + json.dumps({
+                    "slot": start, "duration": target, "missing_seconds": round(missing_audio, 6),
+                    "audio_parts": sources.get("audio", []), "sender_audio": sound, "buffer": self.buffer()}, ensure_ascii=False)))
         return (previous[0] + 1 if previous else 0, int(start), target, sources)
 
     def run_ffmpeg(self, args):
@@ -683,7 +710,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(401, {"error": "Authentication required"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            limits = {"/api/upload": 24 * 1024 * 1024, "/api/probe": 128 * 1024, "/api/errors": 64 * 1024}
+            limits = {"/api/upload": 24 * 1024 * 1024, "/api/probe": 128 * 1024, "/api/errors": 256 * 1024}
             limit = limits.get(path, 8192)
             if not 0 < size <= limit:
                 if path == "/api/upload": origin.issue("upload-size", f"Upload rejected: HTTP 413; bytes={size}; limit={limit}")
@@ -777,10 +804,10 @@ class Handler(BaseHTTPRequestHandler):
                     "Upload rejected/interrupted; request=" + str(self.headers.get("X-Upload-ID", ""))[:64] +
                     "; received=" + str(size - remaining if 'remaining' in locals() else 0) +
                     "; expected=" + str(size if 'size' in locals() else 0) +
-                    "; elapsed=" + str(round(time.monotonic() - began, 1)) + "; cause=" + str(exc))
+                    "; elapsed=" + str(round(time.monotonic() - began, 1)) + "; cause=" + str(exc), error=exc)
             return self.json(503 if isinstance(exc, OSError) and exc.errno in (13, 28, 30) else 400, {"error": str(exc)})
         except sqlite3.Error as exc:
-            origin.issue("upload-storage", "Storage/database unavailable: " + str(exc))
+            origin.issue("upload-storage", "Storage/database unavailable: " + str(exc), error=exc)
             return self.json(503, {"error": "Storage/database temporarily unavailable"})
         self.json(404, {"error": "Not found"})
 
