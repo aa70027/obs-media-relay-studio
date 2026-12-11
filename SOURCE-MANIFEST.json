@@ -26,13 +26,13 @@
   },
   {
     "path": "README.md",
-    "bytes": 21831,
-    "sha256": "eb9351d6cd9e5ba0cf847ff194479ca49047d874284ad42bc449e469abf6e1c0"
+    "bytes": 22099,
+    "sha256": "47dd3d5849d649a3365485d159cf98bd48d347952cc350958abb2cbaa75b14a7"
   },
   {
     "path": "WINDOWS-UPDATE-PLAN.md",
-    "bytes": 13016,
-    "sha256": "9791b7eb18389843e3b2501a1bc3615befe8163a99973345ae9a98be864265ac"
+    "bytes": 15105,
+    "sha256": "7900579bf71b187c755d099b0b43222c21441c0a56a964a461192076f761c855"
   },
   {
     "path": "docs/ORIGINAL-ZRMM-README.fa.md",
@@ -68,6 +68,16 @@
     "path": "docs/WINDOWS-1.3.3.md",
     "bytes": 8975,
     "sha256": "22618f17820da41c840f4d95919a8b02a23dc329c5f02ef5f580544ad4ce2f29"
+  },
+  {
+    "path": "docs/WINDOWS-1.3.4.md",
+    "bytes": 5118,
+    "sha256": "9b3beee69347b45028d48e09e4416eb96e2838275c44f39ecf3dd0ce9bd05c90"
+  },
+  {
+    "path": "docs/WINDOWS-1.3.5.md",
+    "bytes": 6895,
+    "sha256": "0d78a9aef55a2574a2e09f74c326daddeab6acdc088c0f1b07a0544d9a0f4bc6"
   },
   {
     "path": "docs/validation/windows-1.3.1-live.json",
@@ -191,8 +201,8 @@
   },
   {
     "path": "server/studio-control.php",
-    "bytes": 6488,
-    "sha256": "908a7513058a77916b850bca3d5b71b7a5404c3ccc30315f5f6613639b344e95"
+    "bytes": 7629,
+    "sha256": "db3352b945387cfd58eb317d6f390cddf8d80267fdce914d3ef43a8646345215"
   },
   {
     "path": "server/studio-download.php",
@@ -211,13 +221,18 @@
   },
   {
     "path": "server/studio.py",
-    "bytes": 49088,
-    "sha256": "d47f654e3e60f95fc6026b69f1af5a327863aa0f140bac4ce43d2c2960ec50ef"
+    "bytes": 51481,
+    "sha256": "729d99c2884480792135a043f7ee75d3f4cc0d60ea7e5a0e023eb75d04c16a77"
   },
   {
     "path": "server/style.css",
     "bytes": 2093,
     "sha256": "73e772f9fc453f2fb28c490e6136d863471c3b3901c5349393723aafebfd5663"
+  },
+  {
+    "path": "server/test_audio_handoff.py",
+    "bytes": 2470,
+    "sha256": "591f4847a3be8a433b22790ad7b51ffb6485c18fc628fc5bb81f71b2cc61ff80"
   },
   {
     "path": "server/test_controls.py",
@@ -226,8 +241,8 @@
   },
   {
     "path": "server/test_errors.py",
-    "bytes": 3798,
-    "sha256": "108875eb251a0569ba009be756f6bf12148ece5093ca13ebbfe25d669a20822a"
+    "bytes": 4689,
+    "sha256": "f68cce60e8d2f15573057a01ed364488d2e1efbf9851034fb19a522fbd6850b9"
   },
   {
     "path": "server/test_origin.py",
@@ -255,6 +270,11 @@
     "sha256": "d4f07f667d833c70a16b6000472abccb293757dbb7d4684f8a6f8b8ff9dbfff9"
   },
   {
+    "path": "server/test_resync.py",
+    "bytes": 7451,
+    "sha256": "5b5a94affe320b6d3aa273d047ecd24db92396e7ea0ea58ba75af9ad705ffeb1"
+  },
+  {
     "path": "server/test_timeline.py",
     "bytes": 6578,
     "sha256": "c58d3705d9f329209206b6937803ffef1c474e194247ec37725d35638c882c36"
@@ -266,8 +286,8 @@
   },
   {
     "path": "server/timeline.py",
-    "bytes": 3912,
-    "sha256": "00db0b9d44a452e015d461b1a76d803935b7e65c2900521572d1bbc24cb43969"
+    "bytes": 4667,
+    "sha256": "8b5effe0d8768b27a3499a0bb046d58126bd08090ea269bce8acc099842b747a"
   },
   {
     "path": "server/traffic.css",
@@ -346,8 +366,8 @@
   },
   {
     "path": "windows/ObsControl.cs",
-    "bytes": 9941,
-    "sha256": "3fe1e8c8621ebdee763d580afbda607c7c473d56e358946819175caf2f85bd78"
+    "bytes": 9948,
+    "sha256": "957e95d9a58fb8553e1d54df0ce18db686028ae96d37e496d3e17970cb70ea6f"
   },
   {
     "path": "windows/RemoteCommand.cs",
@@ -361,8 +381,8 @@
   },
   {
     "path": "windows/Setup.cs",
-    "bytes": 24323,
-    "sha256": "d5d842476a350f3c685e8769ebf04b27cdb704e2602a7e69b2286a3564e71802"
+    "bytes": 24326,
+    "sha256": "72e4741075724aeb3bce5a81398aef1f7331f7c296384db58376b9685a8e3d06"
   },
   {
     "path": "windows/SetupLauncher.c",
@@ -376,23 +396,23 @@
   },
   {
     "path": "windows/StudioEngine.cs",
-    "bytes": 76915,
-    "sha256": "91838ccf4ca658df425e58a39087afe2f240c163187cb499c357f2c474aff737"
+    "bytes": 89039,
+    "sha256": "7cd86de86d74fcd988fb6c6571aff5c1e107cc2a2dba836cdcc251b2cc5997bf"
   },
   {
     "path": "windows/StudioForm.cs",
-    "bytes": 41294,
-    "sha256": "653273faef86daee4285b356093778ec3b945dbf667b81e8a79f4f49cb0c932c"
+    "bytes": 42389,
+    "sha256": "121924f6f5e18fee4bb3463fb7331bcab9c9a4e77e712dd6c2cb1f47f051ddcd"
   },
   {
     "path": "windows/StudioLayout.cs",
-    "bytes": 31444,
-    "sha256": "08867f564cf1301dc86b324b1c7ea177164d334e9b9c87c0fb6d5acca31ed9c3"
+    "bytes": 31628,
+    "sha256": "c93aa476f05e39c110ca4481c073a3b2028ad7d83362f2624741d4fcd62ec869"
   },
   {
     "path": "windows/StudioLogs.cs",
-    "bytes": 10048,
-    "sha256": "86c1b45d244adf5f5da9f450764d1dacfa4d608819d72a725432a2237b7344c3"
+    "bytes": 11148,
+    "sha256": "4d0600e20ae5a91c63decacc935b31959ba7a9e51f0c38219e1e7a53180b71ed"
   },
   {
     "path": "windows/TestAdaptiveQuality.cs",
@@ -421,13 +441,18 @@
   },
   {
     "path": "windows/TestLogs.cs",
-    "bytes": 4552,
-    "sha256": "584ec511c422763776d000e368867b6f8b47b3735e8106d9aa70903b54908614"
+    "bytes": 4737,
+    "sha256": "0a7de3bce3d8a6153faf482d0593a5a9e01db5696a094ac685a400144a1ed9dc"
+  },
+  {
+    "path": "windows/TestMediaClock.cs",
+    "bytes": 3665,
+    "sha256": "8ff87a5766c7b6045b86c3daacfdca5534383aceb0caef0458a7770c34ee4649"
   },
   {
     "path": "windows/TestReliableUpload.cs",
-    "bytes": 4977,
-    "sha256": "6620ae4d74f2913d4f7c03571afe1bffdce1bdedb3e5d088ce95f34ec647f021"
+    "bytes": 5029,
+    "sha256": "4f2a2f8669235f9b00fb5c0e426ea531cc7fbb1f6aebb7adb7b7072664321440"
   },
   {
     "path": "windows/TestRemote.cs",
@@ -438,6 +463,11 @@
     "path": "windows/TestRemoteObs.cs",
     "bytes": 3364,
     "sha256": "3800357b544378bc1ddb37fb2237282a3d46ed54105208ac7031a7d7ade0928a"
+  },
+  {
+    "path": "windows/TestSegmentHandoff.cs",
+    "bytes": 6426,
+    "sha256": "23604d61f6612452d581a3e5085bfef2beaf8ed65c9e7cac5f493d84ef379baf"
   },
   {
     "path": "windows/TestStartup.cs",
@@ -451,8 +481,8 @@
   },
   {
     "path": "windows/Translations.json",
-    "bytes": 48453,
-    "sha256": "d97385e5c64c22909db1a96abee29acd69803a056d0ef63f94a17de421858ef6"
+    "bytes": 48946,
+    "sha256": "33d14e06ac2a1833714387f5f7e28e78c0571d573dc0727e8d4e22efc0dd0b07"
   },
   {
     "path": "windows/UpdatePublicKey.xml",
