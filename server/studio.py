@@ -28,6 +28,8 @@ from timeline import prepare as prepare_timeline
 LEVELS = {"1080": (1920, 1080, 5000), "720": (1280, 720, 2800), "480": (854, 480, 1200), "360": (640, 360, 550)}
 MEDIA = re.compile(r"(?:master|1080|720|480|360|radio)(?:-d[0-9]+)?\.m3u8|(?:1080|720|480|360|radio)-[0-9]+\.ts")
 TRACKS = ("audio", "video")
+ERROR_LOG_LIMIT = 5000
+ERROR_PAGE_SIZE = 100
 DURATIONS = (2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30)
 
 
@@ -38,6 +40,8 @@ class Origin:
         self.link_secret = link_secret or hashlib.sha256((self.control_token + "/view").encode()).hexdigest()
         self.spool, self.media, self.audio_archive = root / "spool", root / "media", root / "audio-archive"
         self.issue_times = {}
+        self.quality_lock = threading.Lock()
+        self.quality_cache = {}
         self.audio_gap_slot = None
         for folder in (self.spool, self.media, self.audio_archive):
             folder.mkdir(parents=True, exist_ok=True)
@@ -73,6 +77,8 @@ class Origin:
             if "timing" not in columns:
                 db.execute("ALTER TABLE uploads ADD COLUMN timing INTEGER NOT NULL DEFAULT 1")
                 db.execute("ALTER TABLE uploads ADD COLUMN target INTEGER NOT NULL DEFAULT 5")
+            if "video_quality" not in columns:
+                db.execute("ALTER TABLE uploads ADD COLUMN video_quality TEXT")
             db.execute("CREATE INDEX IF NOT EXISTS uploads_interval ON uploads(track,stamp,duration)")
             columns = {row[1] for row in db.execute("PRAGMA table_info(error_logs)")}
             for name in ("code", "operation", "details"):
@@ -138,16 +144,23 @@ class Origin:
                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                (uid, occurred, int(time.time()), source, version, message, code, operation, details))
             db.execute("DELETE FROM error_logs WHERE serial NOT IN "
-                       "(SELECT serial FROM error_logs ORDER BY serial DESC LIMIT 500)")
+                       "(SELECT serial FROM error_logs ORDER BY serial DESC LIMIT ?)", (ERROR_LOG_LIMIT,))
             db.execute("DELETE FROM error_receipts WHERE rowid NOT IN "
-                       "(SELECT rowid FROM error_receipts ORDER BY rowid DESC LIMIT 2000)")
+                       "(SELECT rowid FROM error_receipts ORDER BY rowid DESC LIMIT ?)", (4 * ERROR_LOG_LIMIT,))
         return [entry[0] for entry in cleaned]
 
-    def errors(self):
+    def errors(self, page=None):
         with self.connection() as db:
+            db.execute("BEGIN")
+            total = min(ERROR_LOG_LIMIT, db.execute("SELECT COUNT(*) FROM error_logs").fetchone()[0])
+            pages = max(1, math.ceil(total / ERROR_PAGE_SIZE))
+            current = min(page, pages) if page is not None else 1
+            limit = ERROR_PAGE_SIZE if page is not None else ERROR_LOG_LIMIT
             rows = db.execute("SELECT uid,occurred,received,source,version,message,code,operation,details FROM error_logs "
-                              "ORDER BY serial DESC LIMIT 500").fetchall()
-        return [dict(zip(("id", "time", "received", "source", "version", "message", "code", "operation", "details"), row)) for row in rows]
+                              "ORDER BY serial DESC LIMIT ? OFFSET ?", (limit, (current - 1) * limit)).fetchall()
+        keys = ("id", "time", "received", "source", "version", "message", "code", "operation", "details")
+        return {"entries": [dict(zip(keys, row)) for row in rows], "limit": ERROR_LOG_LIMIT,
+                "total": total, "page": current, "pages": pages}
 
     def log_error(self, source, error):
         detail = str(error)
@@ -183,7 +196,7 @@ class Origin:
                 db.execute("INSERT INTO audio_archive VALUES (?,?,?,?,?)", (stamp, duration, digest, filename, int(time.time())))
         return {"accepted": True, "archived": True, "duplicate": bool(row)}
 
-    def store(self, track, stamp, duration, content, timing=1, target=5, archive_only=False):
+    def store(self, track, stamp, duration, content, timing=1, target=5, archive_only=False, video_quality=""):
         now = int(time.time())
         if track == "audio":
             with self.connection() as db:
@@ -196,20 +209,26 @@ class Origin:
             return {"accepted": False, "reason": "expired"}
         digest = hashlib.sha256(content).hexdigest()
         filename = f"{track}-{stamp}-{digest[:16]}.ts"
+        quality = self.reported_video_quality(video_quality, len(content), duration) if track == "video" else None
+        quality_json = json.dumps(quality) if quality else None
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT digest FROM uploads WHERE track=? AND stamp=?",
                              (track, stamp)).fetchone()
             if row:
                 if hmac.compare_digest(row[0], digest):
+                    if quality_json is not None:
+                        db.execute("UPDATE uploads SET video_quality=? WHERE track=? AND stamp=? AND video_quality IS NULL",
+                                   (quality_json, track, stamp))
                     return {"accepted": True, "duplicate": True}
                 raise ValueError("Different segment already received for this slot")
             row = db.execute("SELECT MAX(stamp + duration) FROM published").fetchone()
             if row[0] is not None and (stamp + duration <= row[0] + 0.000001 if timing == 2 else stamp < row[0]):
                 return {"accepted": False, "reason": "published"}
             atomic(self.spool / filename, content)
-            db.execute("INSERT INTO uploads(track,stamp,duration,filename,digest,received,timing,target) VALUES (?,?,?,?,?,?,?,?)",
-                       (track, stamp, duration, filename, digest, now, timing, target))
+            db.execute("INSERT INTO uploads(track,stamp,duration,filename,digest,received,timing,target,video_quality) "
+                       "VALUES (?,?,?,?,?,?,?,?,?)",
+                       (track, stamp, duration, filename, digest, now, timing, target, quality_json))
             if timing == 2:
                 db.execute("INSERT OR REPLACE INTO settings VALUES ('timeline_target',?)", (json.dumps(target),))
         self.traffic.segment(track, len(content), duration)
@@ -282,16 +301,87 @@ class Origin:
             row = db.execute("SELECT id,action,created,state,result FROM commands WHERE id=?", (command,)).fetchone()
         return dict(zip(("id", "action", "created", "state", "result"), row)) if row else None
 
+
+    @staticmethod
+    def reported_video_quality(value, size, duration):
+        match = re.fullmatch(r"([0-9]{1,5})x([0-9]{1,5})(?:@([0-9]{1,9})/([0-9]{1,9}))?", value)
+        if not match:
+            return None
+        width, height = map(int, match.group(1, 2))
+        if not (0 < width <= 16384 and 0 < height <= 16384):
+            return None
+        numerator, denominator = (int(part or 0) for part in match.group(3, 4))
+        fps = numerator / denominator if denominator else None
+        bitrate = size * 8 / duration / 1000
+        return {"width": width, "height": height, "fps": round(fps, 2) if fps and fps <= 1000 else None,
+                "kbps": round(bitrate) if math.isfinite(bitrate) else 0}
+
+    def inspect_video(self, path, duration):
+        probe = Path(self.ffmpeg).with_name("ffprobe")
+        size = path.stat().st_size
+        key = (path, size)
+        with self.quality_lock:
+            if key not in self.quality_cache:
+                try:
+                    raw = subprocess.check_output([
+                        str(probe), "-v", "error", "-probesize", "524288", "-analyzeduration", "1000000",
+                        "-select_streams", "v:0", "-show_entries", "stream=width,height,avg_frame_rate",
+                        "-of", "json", str(path)
+                    ], stderr=subprocess.DEVNULL, timeout=2)
+                    stream = json.loads(raw)["streams"][0]
+                    width, height = int(stream["width"]), int(stream["height"])
+                    numerator, denominator = map(int, stream.get("avg_frame_rate", "0/0").split("/"))
+                    if width <= 0 or height <= 0:
+                        return None
+                    quality = {"width": width, "height": height,
+                               "fps": round(numerator / denominator, 2) if denominator else None,
+                               "kbps": round(size * 8 / duration / 1000)}
+                except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError):
+                    quality = None
+                if len(self.quality_cache) >= 8:
+                    self.quality_cache.pop(next(iter(self.quality_cache)))
+                self.quality_cache[key] = quality
+            return self.quality_cache[key]
+
+    def incoming_video_quality(self, latest_video, now):
+        quality = {"studio": None, "live": None}
+        if latest_video:
+            filename, duration, received, reported = latest_video
+            try:
+                if duration > 0 and now - received <= max(15, 3 * duration):
+                    quality["studio"] = json.loads(reported) if reported else self.inspect_video(self.spool / filename, duration)
+            except OSError:
+                pass
+
+        # Read the newest completed segment from the hardware/OBS RTMP stream.
+        playlist = Path("/var/www/zrmm-live-hls/final.m3u8")
+        try:
+            if now - playlist.stat().st_mtime <= 25:
+                matches = re.findall(r"^#EXTINF:([0-9.]+),[^\n]*\n(final-[0-9]+\.ts)\s*$",
+                                     playlist.read_text(), re.MULTILINE)
+                if matches:
+                    duration, filename = matches[-1]
+                    if float(duration) > 0:
+                        quality["live"] = self.inspect_video(playlist.parent / filename, float(duration))
+        except (OSError, ValueError):
+            pass
+        return quality
+
     def status(self):
         with self.connection() as db:
             seen = dict(db.execute("SELECT track,MAX(received) FROM uploads GROUP BY track"))
+            latest_video = db.execute("SELECT filename,duration,received,video_quality FROM uploads WHERE track='video' "
+                                      "ORDER BY stamp DESC LIMIT 1").fetchone()
             published = db.execute("SELECT stamp, video, duration FROM published ORDER BY seq DESC LIMIT 1").fetchone()
             count = db.execute("SELECT COUNT(*) FROM published").fetchone()[0]
         heartbeat = self.get("heartbeat", {})
         now = int(time.time())
         connected = now - heartbeat.get("received", 0) < 20
         result = {"connected": connected, "last_contact": heartbeat.get("received"),
+                  "obs_stream_status": heartbeat.get("obs_stream_status") if connected else None,
+                  "obs_video_receiving": heartbeat.get("obs_video_receiving") if connected else None,
                   "buffer_seconds": self.buffer(), "published_at": published[0] if published else None,
+                  "video_quality": self.incoming_video_quality(latest_video, now),
                   "segment_count": count, "radio_enabled": heartbeat.get("radio_enabled", True),
                   "video_enabled": heartbeat.get("video_enabled", True),
                   "publishing": bool(published and now - published[0] - self.buffer() <= max(25, 3 * published[2])),
@@ -638,7 +728,11 @@ class Handler(BaseHTTPRequestHandler):
             authorization = self.headers.get("Authorization", "").encode()
             if not hmac.compare_digest(authorization, ("Bearer " + origin.control_token).encode()):
                 return self.json(401, {"error": "Authentication required"})
-            return self.json(200, {"entries": origin.errors(), "limit": 500})
+            from urllib.parse import parse_qs
+            page = parse_qs(urlsplit(self.path).query).get("page", [None])[0]
+            if page is not None and not re.fullmatch(r"[1-9][0-9]{0,3}", page):
+                return self.json(400, {"error": "Invalid page"})
+            return self.json(200, origin.errors(int(page) if page is not None else None))
         if path == "/download":
             try:
                 manifest = json.loads((origin.releases / "latest.json").read_text(encoding="utf-8-sig"))
@@ -746,7 +840,9 @@ class Handler(BaseHTTPRequestHandler):
                 if timing == 1: stamp, duration = int(stamp), int(duration)
                 if len(content) < 376 or content[0] != 0x47 or content[188] != 0x47:
                     raise ValueError("Expected MPEG-TS")
-                return self.json(200, origin.store(track, stamp, duration, content, timing, target, self.headers.get("X-Archive-Only") == "1"))
+                return self.json(200, origin.store(track, stamp, duration, content, timing, target,
+                                                   self.headers.get("X-Archive-Only") == "1",
+                                                   self.headers.get("X-Video-Quality", "")))
             values = json.loads(content)
             if not isinstance(values, dict):
                 raise ValueError("Expected object")
@@ -774,6 +870,12 @@ class Handler(BaseHTTPRequestHandler):
                 states = {"recording", "waiting", "paused", "stopped", "uploading", "error", "priority_audio"}
                 pulse = {"received": int(time.time()), "radio_enabled": values.get("radio_enabled") is not False,
                          "video_enabled": values.get("video_enabled") is not False}
+                obs_stream_status = values.get("obs_stream_status")
+                if obs_stream_status in ("disabled", "unavailable", "reconnecting", "active", "stopped"):
+                    pulse["obs_stream_status"] = obs_stream_status
+                obs_video_receiving = values.get("obs_video_receiving")
+                if isinstance(obs_video_receiving, bool):
+                    pulse["obs_video_receiving"] = obs_video_receiving
                 client = values.get("client_id", "")
                 if client and (not isinstance(client, str) or not re.fullmatch(r"[a-f0-9]{32}", client)):
                     raise ValueError("Invalid client")

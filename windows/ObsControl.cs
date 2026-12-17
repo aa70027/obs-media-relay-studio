@@ -15,11 +15,23 @@ namespace Zrmm
         private readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
         private readonly JavaScriptSerializer json = new JavaScriptSerializer();
         public volatile bool Connected, Streaming, Reconnecting;
+        private long lastStatusTicks;
         public volatile string Error;
         public volatile string Stage = "idle";
         private bool disposed;
         private ClientWebSocket socket;
         private Settings connection;
+
+        public string StreamStatus
+        {
+            get
+            {
+                long updated = Interlocked.Read(ref lastStatusTicks);
+                if (!Connected || DateTime.UtcNow.Ticks - updated > TimeSpan.FromSeconds(15).Ticks)
+                    return "unavailable";
+                return Reconnecting ? "reconnecting" : Streaming ? "active" : "stopped";
+            }
+        }
 
         private static string Hash(string value)
         { using (var sha = SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(value))); }
@@ -147,10 +159,12 @@ namespace Zrmm
         {
             Streaming = Convert.ToBoolean(state["outputActive"]);
             Reconnecting = state.ContainsKey("outputReconnecting") && Convert.ToBoolean(state["outputReconnecting"]);
+            Interlocked.Exchange(ref lastStatusTicks, DateTime.UtcNow.Ticks);
         }
         private async Task CloseConnection()
         {
             var previous = socket; socket = null; connection = null; Connected = false;
+            Interlocked.Exchange(ref lastStatusTicks, 0);
             if (previous == null) return;
             try
             {

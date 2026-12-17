@@ -120,6 +120,7 @@ namespace Zrmm
         public readonly string PreviewFile = Path.Combine(Settings.Folder, "preview.jpg");
         private Process previewProcess;
         private long obsInputTicks;
+        internal Func<string> ReadObsStreamStatus { get; set; }
         public volatile string PreviewError;
         public DateTime? LastObsInput { get { long value = Interlocked.Read(ref obsInputTicks); return value == 0 ? (DateTime?)null : new DateTime(value, DateTimeKind.Utc); } }
         public bool ObsReceiving { get { var time = LastObsInput; return NeedsObs && time.HasValue && (DateTime.UtcNow - time.Value).TotalSeconds < 8; } }
@@ -736,13 +737,14 @@ namespace Zrmm
             if (track == Audio) File.WriteAllText(source + ".closed.json", new JavaScriptSerializer().Serialize(new {csv = csv}));
             WaitForSegment(source, track.Name, 4000);
             double offset = clockOffset;
+            string videoQuality = "";
             string captureClock = Path.Combine(stage, "capture-clock.json");
             if (File.Exists(captureClock))
             {
                 var clock = Object(File.ReadAllText(captureClock));
                 offset = Convert.ToDouble(clock["clock_offset"], CultureInfo.InvariantCulture);
                 double measuredStart, measuredDuration;
-                ProbeInterval(source, track == Video ? "v:0" : "a:0", out measuredStart, out measuredDuration);
+                videoQuality = ProbeInterval(source, track == Video ? "v:0" : "a:0", out measuredStart, out measuredDuration);
                 // MPEG-TS uses a wrapping 33-bit / 90 kHz clock. The CSV retains the
                 // epoch, while the actual first packet supplies the accurate media start.
                 start = UnwrapTimestamp(measuredStart, end > 1000000000 ? end : Convert.ToDouble(clock["started"]));
@@ -765,10 +767,10 @@ namespace Zrmm
                     catch (Exception error) { LogException(error, "capture.audio_split", "audio-recovery", "source=" + source + "; original_retained=true"); }
                 }
             }
-            QueueFile(track, source, stamp, duration);
+            QueueFile(track, source, stamp, duration, videoQuality);
         }
 
-        private void QueueFile(Track track, string source, double stamp, double duration)
+        private void QueueFile(Track track, string source, double stamp, double duration, string videoQuality = "")
         {
             int seconds = Settings.Seconds;
             string name = Path.GetFileName(source);
@@ -776,7 +778,7 @@ namespace Zrmm
             long bytes = new FileInfo(source).Length;
             string destination = Path.Combine(track.Queue, stamp.ToString("F6", CultureInfo.InvariantCulture) + "-" +
                 duration.ToString("F6", CultureInfo.InvariantCulture) + "-" + seconds + "-" + Guid.NewGuid().ToString("N") + "-" +
-                Epoch.AddSeconds(stamp).ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture) + ".ts");
+                Epoch.AddSeconds(stamp).ToString("yyyyMMdd'T'HHmmssfff'Z'", CultureInfo.InvariantCulture) + videoQuality + ".ts");
             MoveClosedSegment(source, destination);
             if (File.Exists(source + ".timing.json")) File.Delete(source + ".timing.json");
             if (File.Exists(source + ".closed.json")) File.Delete(source + ".closed.json");
@@ -961,10 +963,11 @@ namespace Zrmm
             return value + Math.Round((reference - value) / period) * period;
         }
 
-        private static void ProbeInterval(string path, string stream, out double start, out double duration)
+        private static string ProbeInterval(string path, string stream, out double start, out double duration)
         {
+            string entries = stream == "v:0" ? "start_time,duration,width,height,avg_frame_rate" : "start_time,duration";
             using (var probe = StartProcess(Ffprobe, "-v error -select_streams " + stream +
-                " -show_entries stream=start_time,duration -of json " + Quote(path), false))
+                " -show_entries stream=" + entries + " -of json " + Quote(path), false))
             {
                 var output = probe.StandardOutput.ReadToEndAsync(); var error = probe.StandardError.ReadToEndAsync();
                 if (!probe.WaitForExit(8000)) { Kill(probe); throw new IOException("Media interval probe timed out"); }
@@ -977,6 +980,13 @@ namespace Zrmm
                     duration = Double.Parse(Convert.ToString(media["duration"]), CultureInfo.InvariantCulture);
                     if (Double.IsNaN(start) || Double.IsInfinity(start) || !PositiveDuration(duration))
                         throw new InvalidDataException("Invalid packet interval");
+                    object width, height, frameRate;
+                    if (stream != "v:0" || !media.TryGetValue("width", out width) || !media.TryGetValue("height", out height))
+                        return "";
+                    media.TryGetValue("avg_frame_rate", out frameRate);
+                    string rate = Convert.ToString(frameRate, CultureInfo.InvariantCulture) ?? "";
+                    return "_V" + width + "x" + height +
+                        (Regex.IsMatch(rate, @"\A[0-9]{1,9}/[0-9]{1,9}\z") ? "F" + rate.Replace('/', '_') : "");
                 }
                 catch (Exception failure)
                 {
@@ -1246,6 +1256,13 @@ namespace Zrmm
                         request.Headers.Add("X-Track", audio ? "audio" : "video");
                         request.Headers.Add("X-Start", fields[0]); request.Headers.Add("X-Duration", fields[1]);
                         request.Headers.Add("X-Upload-ID", uploadId);
+                        if (!audio && fields.Length == 5)
+                        {
+                            var quality = Regex.Match(fields[4], @"_V([0-9]{1,5}x[0-9]{1,5})(?:F([0-9]{1,9})_([0-9]{1,9}))?\z");
+                            if (quality.Success)
+                                request.Headers.Add("X-Video-Quality", quality.Groups[1].Value +
+                                    (quality.Groups[2].Success ? "@" + quality.Groups[2].Value + "/" + quality.Groups[3].Value : ""));
+                        }
                         if (archive) request.Headers.Add("X-Archive-Only", "1");
                         if (fields.Length >= 3) { request.Headers.Add("X-Timing", "2"); request.Headers.Add("X-Target-Duration", fields[2]); }
                         using (var response = await uploadHttp.SendAsync(request, linked.Token).ConfigureAwait(false))
@@ -1372,9 +1389,15 @@ namespace Zrmm
 
         private object Pulse()
         {
+            var readObsStreamStatus = ReadObsStreamStatus;
+            string obsStreamStatus = "disabled";
+            if (Settings.ObsControl)
+                obsStreamStatus = readObsStreamStatus == null ? "unavailable" : readObsStreamStatus();
             return new {
                 client_id = ClientId, version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3),
                 radio_enabled = Settings.Radio, video_enabled = Settings.Video,
+                obs_stream_status = obsStreamStatus,
+                obs_video_receiving = ObsReceiving,
                 audio = new {recording = Audio.Fresh, state = Audio.State, queue = Audio.Pending, archive_queue = AudioArchive.Pending,
                     failure_code = Audio.LastFailureCode, failure = Audio.LastFailure},
                 video = new {recording = Video.Fresh, state = Video.State, queue = Video.Pending,

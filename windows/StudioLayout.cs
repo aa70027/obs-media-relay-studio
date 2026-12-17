@@ -24,7 +24,7 @@ namespace Zrmm
         {
             this.trayOnly = trayOnly; this.activate = activate;
             I18n.Current = settings.Language;
-            engine = new Engine(settings);
+            engine = new Engine(settings) {ReadObsStreamStatus = () => obsClient.StreamStatus};
             playIcon = StatusIcon("play", success); pauseIcon = StatusIcon("pause", Color.DarkGoldenrod);
             stopIcon = StatusIcon("stop", navy); errorIcon = StatusIcon("stop", danger); appIcon = LoadAppIcon();
             Text = "ZRMM Studio"; Icon = appIcon; Font = new Font("Segoe UI", 10);
