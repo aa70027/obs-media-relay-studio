@@ -52,6 +52,7 @@ internal static class TestVideoSources
             WaitFor(() => engine.Video.LastAck.HasValue && engine.Audio.LastAck.HasValue, "Original OBS video and independent audio must upload");
             DateTime started = engine.SessionStarted;
             DateTime audio = engine.Audio.LastAck.Value;
+            DateTime video = engine.Video.LastAck.Value;
             Console.WriteLine("READY " + source.Id + " " + engine.ClientId);
             RemoteCommand command = null;
             WaitFor(() => (command = engine.PollCommand().GetAwaiter().GetResult()) != null, "Source switch must arrive from server");
@@ -59,11 +60,12 @@ internal static class TestVideoSources
             settings.SaveSources(new VideoSourceList {Items = list.Items, Selected = command.source_id});
             command.ok = true;
             engine.AcknowledgeCommand(command).GetAwaiter().GetResult();
-            WaitFor(() => !engine.UsesObsVideo && engine.Video.Receiving && engine.Audio.LastAck > audio, "Switch must retain the running audio session");
+            WaitFor(() => !engine.UsesObsVideo && engine.Video.Receiving && engine.Audio.LastAck > audio &&
+                engine.Video.LastAck > video, "Switch must retain the running audio session and resume video uploads");
             if (started != engine.SessionStarted || Settings.Load().VideoSources.Selected != source.Id)
                 throw new Exception("Switch must persist without restarting capture/upload session");
             Console.WriteLine("PASS: two independent previews, authenticated remote switch, saved source and uninterrupted audio capture session");
-            Thread.Sleep(4500);
+            Thread.Sleep(12000);
             return 0;
         }
         finally

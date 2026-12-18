@@ -20,7 +20,7 @@ def port():
         return listener.getsockname()[1]
 
 
-def run(client, ffmpeg, mediamtx):
+def run(client, ffmpeg, mediamtx, scheme='rtsp'):
     upload, admin = 'source-fixture-upload', 'source-fixture-admin'
     with tempfile.TemporaryDirectory(prefix='zrmm-sources-') as directory:
         root = Path(directory)
@@ -39,7 +39,8 @@ def run(client, ffmpeg, mediamtx):
         try:
             time.sleep(1)
             environment = dict(os.environ, ZRMM_STUDIO_DATA=str(root / 'windows'))
-            process = subprocess.Popen([client, base, upload, f'rtmp://127.0.0.1:{rtmp}/obs', f'rtsp://127.0.0.1:{rtsp}/camera',
+            input_port = rtsp if scheme == 'rtsp' else rtmp
+            process = subprocess.Popen([client, base, upload, f'rtmp://127.0.0.1:{rtmp}/obs', f'{scheme}://127.0.0.1:{input_port}/camera',
                                         f'rtmp://127.0.0.1:{rtmp}/camera'], env=environment, stdout=subprocess.PIPE, text=True)
             ready = process.stdout.readline().strip().split()
             assert len(ready) == 3 and ready[0] == 'READY', ready
