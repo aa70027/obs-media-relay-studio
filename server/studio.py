@@ -31,6 +31,27 @@ TRACKS = ("audio", "video")
 ERROR_LOG_LIMIT = 5000
 ERROR_PAGE_SIZE = 100
 DURATIONS = (2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30)
+SOURCE_ID = re.compile(r"[a-f0-9]{32}")
+
+
+def source_inventory(values):
+    records = values.get("video_sources")
+    if not isinstance(records, list) or len(records) > 24:
+        return None
+    sources = []
+    ids = set()
+    for item in records:
+        if not isinstance(item, dict):
+            return None
+        key, name, kind = item.get("id"), item.get("name"), item.get("kind")
+        if (not isinstance(key, str) or not SOURCE_ID.fullmatch(key) or key in ids or
+                not isinstance(name, str) or not name.strip() or len(name) > 80 or
+                kind not in ("obs", "network", "device", "screen")):
+            return None
+        ids.add(key)
+        sources.append({"id": key, "name": name, "kind": kind, "enabled": item.get("enabled") is True})
+    active = next((item for item in sources if item["enabled"] and item["id"] == values.get("selected_video_source")), None)
+    return {"sources": sources, "selected": active["id"] if active else "", "kind": active["kind"] if active else None}
 
 
 class Origin:
@@ -83,6 +104,9 @@ class Origin:
             columns = {row[1] for row in db.execute("PRAGMA table_info(error_logs)")}
             for name in ("code", "operation", "details"):
                 if name not in columns: db.execute(f"ALTER TABLE error_logs ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
+            columns = {row[1] for row in db.execute("PRAGMA table_info(commands)")}
+            if "source_id" not in columns:
+                db.execute("ALTER TABLE commands ADD COLUMN source_id TEXT NOT NULL DEFAULT ''")
         self.target_duration = 5
         self.traffic = TrafficMeter(self.db)
         self.write_playlists()
@@ -281,17 +305,27 @@ class Origin:
         return {"url": f"view/{day}/{signature}/master.m3u8", "expires_at": int(end.timestamp()),
                 "server_time": int(instant.timestamp()), "day": day}
 
-    def queue_command(self, action):
+    def video_sources(self):
+        pulse = self.get("heartbeat", {})
+        return {"online": time.time() - pulse.get("received", 0) < 20,
+                "client_id": pulse.get("client_id"), "inventory": pulse.get("video_sources")}
+
+    def queue_command(self, action, source_id="", expected_client=None):
         pulse = self.get("heartbeat", {})
         client = pulse.get("client_id")
         if not client:
             raise ValueError("برای کنترل تحت وب، فرستنده را به نسخهٔ ۱.۱.۰ به‌روز کنید.")
         if time.time() - pulse.get("received", 0) > 25:
             raise ValueError("برنامهٔ ویندوز آنلاین نیست.")
+        if action == "video-source":
+            inventory = pulse.get("video_sources") or {}
+            if client != expected_client or not any(item["id"] == source_id and item["enabled"] for item in inventory.get("sources", [])):
+                raise ValueError("فهرست سورس‌ها تغییر کرده است. دوباره تلاش کنید.")
         with self.connection() as db:
-            db.execute("UPDATE commands SET state='superseded' WHERE state='pending' AND client=?", (client,))
-            cursor = db.execute("INSERT INTO commands(client,action,created,state) VALUES (?,?,?,'pending')",
-                                (client, action, int(time.time())))
+            db.execute("UPDATE commands SET state='superseded' WHERE state='pending' AND client=? AND (action='video-source')=?",
+                       (client, action == "video-source"))
+            cursor = db.execute("INSERT INTO commands(client,action,created,state,source_id) VALUES (?,?,?,'pending',?)",
+                                (client, action, int(time.time()), source_id))
             command = cursor.lastrowid
             db.execute("DELETE FROM commands WHERE id NOT IN (SELECT id FROM commands ORDER BY id DESC LIMIT 100)")
         return command
@@ -714,6 +748,10 @@ class Handler(BaseHTTPRequestHandler):
             if not any(hmac.compare_digest(authorization, ("Bearer " + key).encode())
                        for key in (origin.token, origin.control_token)):
                 return self.json(401, {"error": "دانلود از صفحهٔ مدیریتی در دسترس است."})
+        if path == "/api/video-sources":
+            if not hmac.compare_digest(authorization, ("Bearer " + origin.control_token).encode()):
+                return self.json(401, {"error": "Authentication required"})
+            return self.json(200, origin.video_sources())
         if path == "/api/command":
             if not hmac.compare_digest(authorization, ("Bearer " + origin.control_token).encode()):
                 return self.json(401, {"error": "Authentication required"})
@@ -804,7 +842,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.json(401, {"error": "Authentication required"})
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            limits = {"/api/upload": 24 * 1024 * 1024, "/api/probe": 128 * 1024, "/api/errors": 256 * 1024}
+            limits = {"/api/upload": 24 * 1024 * 1024, "/api/probe": 128 * 1024, "/api/errors": 256 * 1024,
+                      "/api/heartbeat": 32768, "/api/poll": 32768}
             limit = limits.get(path, 8192)
             if not 0 < size <= limit:
                 if path == "/api/upload": origin.issue("upload-size", f"Upload rejected: HTTP 413; bytes={size}; limit={limit}")
@@ -850,6 +889,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"accepted_ids": origin.record_errors(values.get("entries"))})
             if path == "/api/command":
                 action = values.get("action")
+                if action == "video-source":
+                    source_id = values.get("source_id")
+                    if not isinstance(source_id, str) or not SOURCE_ID.fullmatch(source_id):
+                        raise ValueError("Invalid source ID")
+                    return self.json(200, {"ok": True, "id": origin.queue_command(action, source_id, values.get("client_id"))})
                 if action not in ("start", "stop", "pause"):
                     raise ValueError("Invalid command")
                 return self.json(200, {"ok": True, "id": origin.queue_command(action)})
@@ -882,6 +926,9 @@ class Handler(BaseHTTPRequestHandler):
                 if client:
                     pulse["client_id"] = client
                     pulse["version"] = str(values.get("version", ""))[:32]
+                    inventory = source_inventory(values)
+                    if inventory is not None:
+                        pulse["video_sources"] = inventory
                 for track in TRACKS:
                     item = values.get(track, {})
                     state = item.get("state")
@@ -896,9 +943,13 @@ class Handler(BaseHTTPRequestHandler):
                     with origin.connection() as db:
                         db.execute("UPDATE commands SET state='expired' WHERE state='pending' AND created<?",
                                    (int(time.time()) - 120,))
-                        command = db.execute("SELECT id,action FROM commands WHERE client=? AND state='pending' "
-                                             "ORDER BY id DESC LIMIT 1", (client,)).fetchone()
-                    return self.json(200, {"command": dict(zip(("id", "action"), command)) if command else None})
+                        command = db.execute("SELECT id,action,source_id FROM commands WHERE client=? AND state='pending' "
+                                             "AND (action!='video-source' OR ?) ORDER BY id LIMIT 1",
+                                             (client, "video_sources" in pulse)).fetchone()
+                    result = {"id": command[0], "action": command[1]} if command else None
+                    if command and command[2]:
+                        result["source_id"] = command[2]
+                    return self.json(200, {"command": result})
                 return self.json(200, {"ok": True})
         except (ValueError, TypeError, AttributeError, KeyError, OSError) as exc:
             if path == "/api/upload":

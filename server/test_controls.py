@@ -71,6 +71,28 @@ def test(client=None):
                 db.execute("UPDATE commands SET created=0 WHERE id=?", (third,))
             assert call("api/poll", upload, {"client_id": client_id})["command"] is None
             assert origin.command_status(third)["state"] == "expired"
+            source = "1" * 32
+            disabled = "2" * 32
+            pulse = {"client_id": client_id, "selected_video_source": source, "video_sources": [
+                {"id": source, "name": "Camera", "enabled": True, "kind": "device", "address": "private"},
+                {"id": disabled, "name": "OBS", "enabled": False, "kind": "obs"},
+            ]}
+            call("api/poll", upload, pulse)
+            denied("api/video-sources", upload)
+            inventory = call("api/video-sources", admin)
+            assert inventory["online"] and inventory["inventory"]["kind"] == "device"
+            assert "address" not in inventory["inventory"]["sources"][0]
+            for owner, item in (("b" * 32, source), (client_id, disabled)):
+                try:
+                    call("api/command", admin, {"action": "video-source", "client_id": owner, "source_id": item})
+                    raise AssertionError("Expected an unavailable source to be rejected")
+                except HTTPError as error:
+                    assert error.code == 400
+            switch = call("api/command", admin, {"action": "video-source", "client_id": client_id, "source_id": source})["id"]
+            assert call("api/poll", upload, {"client_id": client_id})["command"] is None
+            assert call("api/poll", upload, pulse)["command"] == {"id": switch, "action": "video-source", "source_id": source}
+            call("api/command-ack", upload, {"client_id": client_id, "id": switch, "ok": True})
+            assert origin.command_status(switch)["state"] == "done"
             if client:
                 environment = dict(os.environ, ZRMM_STUDIO_DATA=str(root / "windows"))
                 process = subprocess.Popen([str(Path(client).resolve()), base, upload],

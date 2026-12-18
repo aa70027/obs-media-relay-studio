@@ -110,7 +110,7 @@ namespace Zrmm
             input.Items.AddRange(values); input.SelectedItem = selected; if (input.SelectedIndex < 0) input.SelectedIndex = 0;
             return input;
         }
-        private bool UsesObs { get { return settings.Video || settings.Radio && settings.AudioSource == "OBS"; } }
+        private bool UsesObs { get { return engine.NeedsObs; } }
         private async Task PollObs()
         {
             if (closing || obsPolling || stopInProgress || controllingObs || !settings.ObsControl || !UsesObs || (DateTime.UtcNow - lastObsPoll).TotalSeconds < 4) return;
@@ -202,9 +202,17 @@ namespace Zrmm
                 var applied = RemoteCommand.Load();
                 if (applied != null && applied.id == command.id) { await engine.AcknowledgeCommand(applied); return; }
                 engine.Log(I18n.T("فرمان تحت وب: ") + command.action, "info", "remote");
-                command.ok = command.action == "start" ? await StartStream(false) : await StopStream(command.action == "pause");
-                command.message = command.ok ? (command.action == "start" ? I18n.T("ارسال در ویندوز شروع شد.") : I18n.T("ارسال در ویندوز متوقف شد.")) :
-                    engine.GeneralError ?? I18n.T("فرمان در برنامه اجرا نشد.");
+                if (command.action == "video-source")
+                {
+                    command.ok = SelectVideoSource(command.source_id);
+                    command.message = command.ok ? I18n.T("سورس تصویر انتخاب شد.") : I18n.T("سورس انتخاب‌شده در دسترس نیست.");
+                }
+                else if (command.action == "start" || command.action == "stop" || command.action == "pause")
+                {
+                    command.ok = command.action == "start" ? await StartStream(false) : await StopStream(command.action == "pause");
+                    command.message = command.ok ? (command.action == "start" ? I18n.T("ارسال در ویندوز شروع شد.") : I18n.T("ارسال در ویندوز متوقف شد.")) :
+                        engine.GeneralError ?? I18n.T("فرمان در برنامه اجرا نشد.");
+                }
                 command.Save();
                 await engine.AcknowledgeCommand(command);
             }
@@ -434,9 +442,12 @@ namespace Zrmm
             bufferInfo.Text = settings.Buffer + " s · " + (engine.BufferConfirmed ? I18n.T("تأییدشده از سرور") : I18n.T("در انتظار تأیید سرور"));
             receiverTile.Set(!engine.NeedsObs ? I18n.T("غیرفعال") : !settings.ManageReceiver ? I18n.T("گیرندهٔ خارجی") : engine.ReceiverListening ? I18n.T("پورت باز است") : engine.ReceiverError != null ? I18n.T("خطای گیرنده") : I18n.T("در حال آماده‌سازی"),
                 engine.ReceiverError ?? settings.InputUrl, engine.ReceiverError != null ? danger : engine.ReceiverListening ? success : muted);
-            inputTile.Set(!engine.NeedsObs ? I18n.T("غیرفعال") : engine.ObsReceiving ? I18n.T("تصویر دریافت می‌شود") : I18n.T("در انتظار تصویر"),
-                engine.LastObsInput.HasValue ? I18n.T("آخرین دریافت: ") + engine.LastObsInput.Value.ToLocalTime().ToString("HH:mm:ss") : engine.PreviewError ?? settings.InputUrl,
-                !engine.NeedsObs ? muted : engine.ObsReceiving ? success : running ? danger : Color.DarkGoldenrod);
+            var selectedSource = settings.VideoSources.Active;
+            var lastPicture = selectedSource != null && selectedSource.Kind == "obs" ? engine.LastObsInput : engine.Video.LastInput;
+            bool receiving = lastPicture.HasValue && (DateTime.UtcNow - lastPicture.Value).TotalSeconds < 8;
+            inputTile.Set(!settings.Video || selectedSource == null ? I18n.T("غیرفعال") : receiving ? I18n.T("تصویر دریافت می‌شود") : I18n.T("در انتظار تصویر"),
+                selectedSource == null ? "—" : selectedSource.Name + (lastPicture.HasValue ? " · " + lastPicture.Value.ToLocalTime().ToString("HH:mm:ss") : ""),
+                !settings.Video || selectedSource == null ? muted : receiving ? success : running ? danger : Color.DarkGoldenrod);
             websocketTile.Set(!settings.ObsControl ? I18n.T("اختیاری؛ غیرفعال") : controllingObs || obsClient.Stage == "connecting" ? I18n.T("در حال اتصال") : obsClient.Connected ? I18n.T("متصل") : obsClient.Error != null ? I18n.T("اتصال ناموفق") : I18n.T("در انتظار"),
                 !settings.ObsControl ? I18n.T("استریم OBS را می‌توانید دستی روشن کنید.") : obsClient.Error ?? settings.ObsHost + ":" + settings.ObsPort + " · " + (obsClient.Streaming ? I18n.T("OBS: استریم فعال") : I18n.T("OBS: استریم متوقف")),
                 !settings.ObsControl ? muted : obsClient.Connected ? success : obsClient.Error != null ? danger : muted);
@@ -450,22 +461,7 @@ namespace Zrmm
             Icon status = failure ? errorIcon : running ? playIcon : engine.Paused ? pauseIcon : stopIcon;
             if (tray.Icon != status) tray.Icon = status;
             tray.Text = "ZRMM Studio - " + (failure ? "Error" : running ? "Play" : engine.Paused ? "Pause" : "Stop");
-            var file = new FileInfo(engine.PreviewFile);
-            if (file.Exists)
-            {
-                string stamp = file.LastWriteTimeUtc.Ticks.ToString();
-                if (stamp != previewStamp)
-                {
-                    try
-                    {
-                        using (var input = new MemoryStream(File.ReadAllBytes(file.FullName)))
-                        using (var image = Image.FromStream(input))
-                        { var old = preview.Image; preview.Image = new Bitmap(image); if (old != null) old.Dispose(); }
-                        previewStamp = stamp; previewEmpty.Visible = false;
-                    }
-                    catch (Exception) { }
-                }
-            }
+            PaintVideoPreviews(selectedSource);
         }
         private void PaintUploadTile(StatusTile tile, Track track, bool enabled)
         {

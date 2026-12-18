@@ -117,6 +117,7 @@ namespace Zrmm
             string token = secret();
             if (!String.IsNullOrEmpty(token)) value = value.Replace(token, "[redacted]");
             value = Regex.Replace(value, "(?i)(Bearer\\s+)\\S+", "$1[redacted]");
+            value = Regex.Replace(value, "(?i)\\b(?:rtmps?|rtsps?)://[^\\s\\\"'<>]+", "[stream URL hidden]");
             value = Regex.Replace(value, "(?i)((?:password|token|secret|stream[_ -]?key)\\s*[:=]\\s*)(?:\"[^\"]*\"|'[^']*'|\\S+)", "$1[redacted]");
             if (!multiline) value = value.Replace("\r", " ").Replace("\n", " ");
             return value.Length > limit ? value.Substring(0, limit / 2) + "\n[details truncated]\n" + value.Substring(value.Length - limit / 2 + 32) : value;

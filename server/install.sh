@@ -17,7 +17,7 @@ test -f "$nginx_site"
 
 backup="$(mktemp -d /var/backups/zrmm-studio-XXXXXXXX)"
 install -d -m 0700 "$backup/live"
-for name in radio.php live.php admin.php control.php radio-control-api.php radio-studio-status.php radio-studio-stream.php studio-control.php studio-admin.php studio-download.php studio-radio-ui.php studio-traffic.php; do
+for name in radio.php live.php admin.php control.php radio-control-api.php radio-studio-status.php radio-studio-stream.php studio-control.php studio-admin.php studio-download.php studio-radio-ui.php studio-traffic.php studio-sources.php studio-source-panel.php; do
     if [ -f "$site_dir/live/$name" ]; then
         cp -a "$site_dir/live/$name" "$backup/live/$name"
     fi
@@ -42,6 +42,8 @@ php -l "$source_dir/radio-studio-status.php"
 php -l "$source_dir/radio-studio-stream.php"
 php -l "$source_dir/studio-control.php"
 php -l "$source_dir/studio-admin.php"
+php -l "$source_dir/studio-sources.php"
+php -l "$source_dir/studio-source-panel.php"
 php -l "$source_dir/studio-download.php"
 php -l "$source_dir/radio-control-api.php"
 
@@ -113,7 +115,8 @@ mv -f "$site_dir/index.html.studio-next" "$site_dir/index.html"
 install -m 0644 "$source_dir/radio-studio-status.php" "$site_dir/live/radio-studio-status.php"
 install -m 0644 "$source_dir/radio-studio-stream.php" "$site_dir/live/radio-studio-stream.php"
 install -m 0644 "$source_dir/studio-control.php" "$site_dir/live/studio-control.php"
-for name in studio-admin.php studio-download.php studio-radio-ui.php radio-control-api.php studio-traffic.php; do
+for name in studio-admin.php studio-download.php studio-radio-ui.php radio-control-api.php studio-traffic.php studio-sources.php studio-source-panel.php; do
     install -m 0644 "$source_dir/$name" "$site_dir/live/$name"
 done
+install -D -m 0644 "$source_dir/studio-sources.js" "$site_dir/live/assets/js/studio-sources.js"
 printf 'Installed ZRMM Studio. Site backup: %s\n' "$backup"

@@ -148,7 +148,14 @@ namespace Zrmm
         { Interlocked.Exchange(ref serverTicks, DateTime.UtcNow.Ticks); ServerOnline = true; ServerError = null; if (authorized) UploadAuthorized = true; }
         public void ResetServerStatus()
         { Interlocked.Exchange(ref serverTicks, 0); ServerOnline = UploadAuthorized = BufferConfirmed = false; ServerError = null; }
-        public bool NeedsObs { get { return Settings.Video || Settings.Radio && Settings.AudioSource == "OBS"; } }
+        public bool UsesObsVideo { get { var source = Settings.VideoSources.Active; return Settings.Video && source != null && source.Kind == "obs"; } }
+        public bool NeedsObs { get { return UsesObsVideo || Settings.Radio && Settings.AudioSource == "OBS"; } }
+        private bool MonitorObs { get { var sources = Settings.VideoSources; return NeedsObs || sources.Items.Any(item =>
+            item.Kind == "obs" && item.Enabled && item.Preview && (ShowSourcePreviews || item.Id == sources.Selected)); } }
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> videoDevices =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        private volatile string captureDevice;
+        public volatile bool ShowSourcePreviews = false;
         private Task workers;
         private volatile int quality = 2;
         private volatile int networkKbps, audioKbps, responseMs;
@@ -189,7 +196,8 @@ namespace Zrmm
             }
             ServicePointManager.DefaultConnectionLimit = Math.Max(8, ServicePointManager.DefaultConnectionLimit);
             Logs = new StudioLogs(Settings.Folder, () => Settings.Token);
-            Logs.AdditionalSecrets = () => new[] {Settings.ObsPassword, Settings.GithubToken};
+            Logs.AdditionalSecrets = () => new[] {Settings.ObsPassword, Settings.GithubToken, Settings.IngestUrl}
+                .Concat(Settings.VideoSources.Items.Where(item => item.Kind == "network").Select(item => item.Address)).ToArray();
             Log(I18n.T("برنامه اجرا شد. نسخه ") + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
             Task.Run(() => ReportErrors(diagnostics.Token));
         }
@@ -325,13 +333,14 @@ namespace Zrmm
         {
             if (Interlocked.Exchange(ref monitoring, 1) != 0) return;
             Task.Run(() => MonitorPreview(diagnostics.Token));
+            Task.Run(() => MonitorSourcePreviews(diagnostics.Token));
             Task.Run(async () => {
                 string lastError = null;
                 while (!diagnostics.IsCancellationRequested)
                 {
                     try
                     {
-                        if (NeedsObs && Settings.ManageReceiver)
+                        if (MonitorObs && Settings.ManageReceiver)
                         {
                             PrepareReceiver();
                             lastError = null;
@@ -414,7 +423,7 @@ namespace Zrmm
         {
             using (var process = StartProcess(Ffmpeg, args, false))
             {
-                var output = process.StandardOutput.ReadToEndAsync();
+            var output = process.StandardOutput.ReadToEndAsync();
                 var errors = process.StandardError.ReadToEndAsync();
                 success = process.WaitForExit(wait) && process.ExitCode == 0;
                 if (!process.HasExited) process.Kill();
@@ -429,6 +438,44 @@ namespace Zrmm
             string output = ToolOutput("-hide_banner -list_devices true -f dshow -i dummy", 7000, out ignored);
             return Regex.Matches(output, "\"([^\"]+)\"\\s*\\(audio\\)")
                 .Cast<Match>().Select(m => m.Groups[1].Value).Distinct().ToList();
+        }
+
+        public static List<KeyValuePair<string, string>> VideoDevices()
+        {
+            bool ignored;
+            string output = ToolOutput("-hide_banner -list_devices true -f dshow -i dummy", 7000, out ignored);
+            return Regex.Matches(output, "\"([^\"]+)\"\\s*\\(video\\)[^\\r\\n]*\\r?\\n[^\\r\\n]*Alternative name \"([^\"]+)\"")
+                .Cast<Match>().Select(match => new KeyValuePair<string, string>(match.Groups[2].Value, match.Groups[1].Value)).ToList();
+        }
+
+        public string SourcePreviewFile(VideoSource source)
+        {
+            if (source.Kind == "obs") return PreviewFile;
+            // An edited endpoint never inherits an old preview from the previous endpoint.
+            using (var digest = SHA256.Create())
+            {
+                string input = BitConverter.ToString(digest.ComputeHash(Encoding.UTF8.GetBytes(source.Kind + "\n" + source.Address))).Replace("-", "");
+                return Path.Combine(Settings.Folder, "SourcePreviews", source.Id + "-" + input.Substring(0, 16) + ".jpg");
+            }
+        }
+
+        private string VideoInput(VideoSource source)
+        {
+            switch (source.Kind)
+            {
+                case "obs": return "-rw_timeout 12000000 -i " + Quote(Settings.InputUrl);
+                case "network":
+                    bool rtsp = new Uri(source.Address).Scheme.StartsWith("rtsp", StringComparison.Ordinal);
+                    return (rtsp ? "-rtsp_transport tcp -timeout 8000000 " : "-rw_timeout 8000000 ") + "-i " + Quote(source.Address);
+                case "device": return "-thread_queue_size 256 -f dshow -i " + Quote("video=" + source.Address);
+                case "screen":
+                    var screen = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(item => item.DeviceName == source.Address);
+                    if (screen == null) throw new IOException(I18n.T("نمایشگر انتخاب‌شده در دسترس نیست."));
+                    var bounds = screen.Bounds;
+                    return "-f gdigrab -framerate 25 -offset_x " + bounds.X + " -offset_y " + bounds.Y +
+                        " -video_size " + bounds.Width + "x" + bounds.Height + " -i desktop";
+                default: throw new InvalidOperationException(I18n.T("ورودی تصویر معتبر نیست."));
+            }
         }
 
         public static List<string> Encoders()
@@ -452,6 +499,8 @@ namespace Zrmm
                 throw new InvalidOperationException(I18n.T("کلید ارسال را در تنظیمات وارد کنید."));
             if (!Settings.Radio && !Settings.Video)
                 throw new InvalidOperationException(I18n.T("حداقل یکی از خروجی‌های صدا یا تصویر را فعال کنید."));
+            if (Settings.Video && Settings.VideoSources.Active == null)
+                throw new InvalidOperationException(I18n.T("یک سورس تصویر فعال انتخاب کنید."));
             Url("api/config");
             BeginMonitoring();
             selectedEncoder = Settings.Encoder == "Auto" ? available.FirstOrDefault() ?? "libx264" : Settings.Encoder;
@@ -544,10 +593,12 @@ namespace Zrmm
         }
 
         private string CaptureArguments(Track track, string output, int level)
+        { return CaptureArgumentsForSource(track, output, level, Settings.VideoSources.Active); }
+
+        private string CaptureArgumentsForSource(Track track, string output, int level, VideoSource picture)
         {
             bool video = track == Video;
-            bool obs = video || Settings.AudioSource == "OBS";
-            string input = obs ? "-rw_timeout 12000000 -i " + Quote(Settings.InputUrl) :
+            string input = video ? VideoInput(picture) : Settings.AudioSource == "OBS" ? "-rw_timeout 12000000 -i " + Quote(Settings.InputUrl) :
                 "-thread_queue_size 512 -f dshow -i " + Quote("audio=" + Settings.AudioSource);
             if (inputArguments != null) input = inputArguments(track.Name);
             string encode;
@@ -569,12 +620,27 @@ namespace Zrmm
                     ",asetnsamples=n=1024:p=0,astats=metadata=1:reset=12,ametadata=print:key=lavfi.astats.Overall.Peak_level") +
                     " -c:a aac -b:a 128k -ac 2";
             }
-            if (video && Settings.VideoQuality == "Original") encode = "-map 0:v:0 -an -c:v copy";
+            if (video && Settings.VideoQuality == "Original")
+            {
+                if (picture.Kind == "obs") encode = "-map 0:v:0 -an -c:v copy";
+                else encode = "-map 0:v:0 -an -vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -pix_fmt yuv420p -c:v libx264 -preset veryfast -threads 4 -crf 20 -bf 0" +
+                    " -force_key_frames " + Quote("expr:if(isnan(prev_forced_t),1,gte(t,prev_forced_t+1))");
+            }
+            string previewOutput = video && picture.Kind == "device" && picture.Preview ?
+                " -map 0:v:0 -an -vf " + Quote("setpts=PTS-STARTPTS,fps=1/5,scale=480:-2") +
+                " -c:v mjpeg -threads 1 -q:v 4 -f image2 -update 1 -atomic_writing 1 " + Quote(SourcePreviewFile(picture)) : "";
             return "-hide_banner -nostats -loglevel info -progress pipe:2 -stats_period 1 -y -copyts -use_wallclock_as_timestamps 1 " + input + " " + encode +
                 " -f segment -segment_time " + Settings.Seconds + (video ? " -segment_atclocktime 1" : "") +
                 " -reset_timestamps 0 -segment_format mpegts -segment_format_options mpegts_copyts=1" +
                 " -segment_list pipe:1 -segment_list_type csv" +
-                " " + Quote(output);
+                " " + Quote(output) + previewOutput;
+        }
+
+        private bool SourceStillSelected(VideoSource source)
+        {
+            var selected = Settings.VideoSources.Active;
+            return selected != null && source.Id == selected.Id && source.Kind == selected.Kind && source.Address == selected.Address &&
+                (source.Kind != "device" || source.Preview == selected.Preview);
         }
 
         private void Capture(Track track, CancellationToken token)
@@ -587,6 +653,13 @@ namespace Zrmm
                 else try { Directory.Delete(old, true); } catch (IOException) { }
             while (!token.IsCancellationRequested)
             {
+                bool video = track == Video;
+                var picture = video ? Settings.VideoSources.Active : null;
+                if (video && picture == null)
+                { track.State = "waiting"; token.WaitHandle.WaitOne(200); continue; }
+                bool device = video && picture.Kind == "device";
+                object deviceLock = device ? videoDevices.GetOrAdd(picture.Address, key => new object()) : null;
+                if (video) track.ClearInput();
                 string stage = Path.Combine(stageRoot, Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(stage);
                 // Freeze the server clock mapping for this capture run. Refreshing settings
@@ -602,12 +675,19 @@ namespace Zrmm
                 DateTime retriedFiles = DateTime.UtcNow;
                 try
                 {
-                    track.Recording = track == Video || Settings.AudioSource == "OBS" ? I18n.T("در انتظار OBS") : I18n.T("در حال اتصال به ورودی");
+                    if (device)
+                    {
+                        captureDevice = picture.Address;
+                        Monitor.Enter(deviceLock);
+                        if (token.IsCancellationRequested || !SourceStillSelected(picture)) continue;
+                        Directory.CreateDirectory(Path.GetDirectoryName(SourcePreviewFile(picture)));
+                    }
+                    track.Recording = (video ? picture.Kind == "obs" : Settings.AudioSource == "OBS") ? I18n.T("در انتظار OBS") : I18n.T("در حال اتصال به ورودی");
                     track.State = "waiting";
-                    Log(I18n.T("شروع FFmpeg؛ ورودی=") + (track == Video || Settings.AudioSource == "OBS" ? Settings.InputUrl : Settings.AudioSource) +
+                    Log(I18n.T("شروع FFmpeg؛ ورودی=") + (video ? picture.Name : Settings.AudioSource) +
                         (track == Video ? I18n.T("؛ انکودر=") + selectedEncoder + I18n.T("؛ کیفیت=") + Quality : ""), "info", track.Name);
                     using (var process = StartProcess(Ffmpeg,
-                        CaptureArguments(track, Path.Combine(stage, "segment-%09d.ts"), profile), true))
+                        CaptureArgumentsForSource(track, Path.Combine(stage, "segment-%09d.ts"), profile, picture), true))
                     {
                         lifetime.Own(process);
                         lock (processLock) children.Add(process);
@@ -671,8 +751,9 @@ namespace Zrmm
                             {
                                 if (track == Audio && (DateTime.UtcNow - retriedFiles).TotalSeconds >= 2)
                                 { retriedFiles = DateTime.UtcNow; RetryClosedAudio(stage); }
-                                if (Interlocked.Read(ref changeAt) != 0)
+                                if (Interlocked.Read(ref changeAt) != 0 || video && !SourceStillSelected(picture))
                                 {
+                                    Interlocked.Exchange(ref changeAt, Now());
                                     process.StandardInput.WriteLine("q");
                                     break;
                                 }
@@ -717,6 +798,7 @@ namespace Zrmm
                 }
                 finally
                 {
+                    if (device) { Monitor.Exit(deviceLock); captureDevice = null; }
                     track.Fresh = false;
                     if (track == Audio) RecoverAudio(stage);
                     else try { Directory.Delete(stage, true); } catch (IOException) { }
@@ -1331,7 +1413,7 @@ namespace Zrmm
             string reported = null;
             while (!token.IsCancellationRequested)
             {
-                if (!NeedsObs || Settings.ManageReceiver && !ReceiverListening)
+                if (!MonitorObs || Settings.ManageReceiver && !ReceiverListening)
                 { token.WaitHandle.WaitOne(500); continue; }
                 string input = Settings.InputUrl;
                 try
@@ -1342,7 +1424,7 @@ namespace Zrmm
                     {
                         if (token.IsCancellationRequested) return;
                         process = StartProcess(Ffmpeg, "-hide_banner -loglevel error -nostdin -y -rw_timeout 8000000 -i " + Quote(input) +
-                            " -map 0:v:0 -an -sn -dn -vf fps=1/5,scale=480:-2 -c:v mjpeg -q:v 4 -update 1 -atomic_writing 1 -progress pipe:2 -stats_period 1 " + Quote(PreviewFile), false);
+                            " -map 0:v:0 -an -sn -dn -vf fps=1/5,scale=480:-2 -c:v mjpeg -threads 1 -q:v 4 -update 1 -atomic_writing 1 -progress pipe:2 -stats_period 1 " + Quote(PreviewFile), false);
                         previewProcess = process; lifetime.Own(process);
                     }
                     using (process)
@@ -1364,12 +1446,12 @@ namespace Zrmm
                             else if (!line.Contains("=")) lastError = line.Length > 350 ? line.Substring(0, 350) : line;
                         };
                         process.BeginOutputReadLine(); process.BeginErrorReadLine();
-                        while (!process.HasExited && !token.IsCancellationRequested && NeedsObs && input == Settings.InputUrl)
+                        while (!process.HasExited && !token.IsCancellationRequested && MonitorObs && input == Settings.InputUrl)
                             token.WaitHandle.WaitOne(250);
                         if (!process.HasExited) Kill(process);
                         process.WaitForExit();
                         lock (processLock) if (previewProcess == process) previewProcess = null;
-                        if (!token.IsCancellationRequested && NeedsObs && input == Settings.InputUrl && process.ExitCode != 0)
+                        if (!token.IsCancellationRequested && MonitorObs && input == Settings.InputUrl && process.ExitCode != 0)
                             PreviewError = lastError ?? I18n.T("هنوز تصویری از OBS دریافت نشده است.");
                     }
                     if (PreviewError != null && PreviewError != reported) { reported = PreviewError; Log(PreviewError, "warning", "obs-preview"); }
@@ -1387,17 +1469,76 @@ namespace Zrmm
             }
         }
 
+        private async Task MonitorSourcePreviews(CancellationToken token)
+        {
+            using (var limit = new SemaphoreSlim(4))
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    var sources = Settings.VideoSources;
+                    var previews = sources.Items.Where(item => item.Enabled && item.Preview && item.Kind != "obs" &&
+                        (ShowSourcePreviews || item.Id == sources.Selected));
+                    await Task.WhenAll(previews.Select(async item => {
+                        try
+                        {
+                            await limit.WaitAsync(token).ConfigureAwait(false);
+                            try { await Task.Run(() => ReadSourcePreview(item, token)).ConfigureAwait(false); }
+                            finally { limit.Release(); }
+                        }
+                        catch (OperationCanceledException) { }
+                    })).ConfigureAwait(false);
+                    if (token.WaitHandle.WaitOne(5000)) break;
+                }
+            }
+        }
+
+        private void ReadSourcePreview(VideoSource source, CancellationToken token)
+        {
+            var snapshot = Settings.VideoSources;
+            if (!snapshot.Items.Contains(source) || (!ShowSourcePreviews && snapshot.Selected != source.Id)) return;
+            object deviceLock = source.Kind == "device" ? videoDevices.GetOrAdd(source.Address, key => new object()) : null;
+            if (deviceLock != null && (String.Equals(captureDevice, source.Address, StringComparison.OrdinalIgnoreCase) || !Monitor.TryEnter(deviceLock))) return;
+            try
+            {
+                if (token.IsCancellationRequested) return;
+                string output = SourcePreviewFile(source);
+                Directory.CreateDirectory(Path.GetDirectoryName(output));
+                using (var process = StartProcess(Ffmpeg, "-hide_banner -loglevel error -nostdin -y " + VideoInput(source) +
+                    " -map 0:v:0 -an -frames:v 1 -vf scale=480:-2 -c:v mjpeg -threads 1 -q:v 4 -f image2 -update 1 -atomic_writing 1 " + Quote(output), false))
+                {
+                    lifetime.Own(process);
+                    process.OutputDataReceived += (s, e) => { };
+                    process.ErrorDataReceived += (s, e) => { };
+                    process.BeginOutputReadLine(); process.BeginErrorReadLine();
+                    var deadline = DateTime.UtcNow.AddSeconds(12);
+                    while (!process.WaitForExit(120) && !token.IsCancellationRequested && DateTime.UtcNow < deadline &&
+                        !(deviceLock != null && String.Equals(captureDevice, source.Address, StringComparison.OrdinalIgnoreCase))) { }
+                    Kill(process);
+                    process.WaitForExit();
+                }
+            }
+            catch (Exception error)
+            {
+                if (!token.IsCancellationRequested && !(error is IOException || error is System.ComponentModel.Win32Exception))
+                    LogException(error, "preview.source", "video");
+            }
+            finally { if (deviceLock != null) Monitor.Exit(deviceLock); }
+        }
+
         private object Pulse()
         {
+            var sources = Settings.VideoSources;
             var readObsStreamStatus = ReadObsStreamStatus;
             string obsStreamStatus = "disabled";
-            if (Settings.ObsControl)
+            if (Settings.ObsControl && NeedsObs)
                 obsStreamStatus = readObsStreamStatus == null ? "unavailable" : readObsStreamStatus();
             return new {
                 client_id = ClientId, version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3),
                 radio_enabled = Settings.Radio, video_enabled = Settings.Video,
                 obs_stream_status = obsStreamStatus,
-                obs_video_receiving = ObsReceiving,
+                obs_video_receiving = UsesObsVideo && ObsReceiving,
+                video_sources = sources.Items.Select(item => new {id = item.Id, name = item.Name, kind = item.Kind, enabled = item.Enabled}).ToArray(),
+                selected_video_source = sources.Selected,
                 audio = new {recording = Audio.Fresh, state = Audio.State, queue = Audio.Pending, archive_queue = AudioArchive.Pending,
                     failure_code = Audio.LastFailureCode, failure = Audio.LastFailure},
                 video = new {recording = Video.Fresh, state = Video.State, queue = Video.Pending,
@@ -1415,7 +1556,8 @@ namespace Zrmm
                 ServerReply(true);
                 var json = Object(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
                 var command = json["command"] as Dictionary<string, object>;
-                return command == null ? null : new RemoteCommand {id = Convert.ToInt64(command["id"]), action = (string)command["action"]};
+                return command == null ? null : new RemoteCommand {id = Convert.ToInt64(command["id"]), action = (string)command["action"],
+                    source_id = command.ContainsKey("source_id") ? command["source_id"] as string : null};
             }
         }
 

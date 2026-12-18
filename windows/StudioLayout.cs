@@ -44,7 +44,7 @@ namespace Zrmm
             shell.Controls.Add(sidebar, 0, 0); shell.SetRowSpan(sidebar, 4);
             var identity = new Label {Text = "ZRMM\nSTUDIO", ForeColor = Color.White, Font = new Font("Segoe UI", 24, FontStyle.Bold),
                 Dock = DockStyle.Top, Height = 108, TextAlign = ContentAlignment.MiddleCenter, RightToLeft = RightToLeft.No};
-            var navigation = new FlowLayoutPanel {Dock = DockStyle.Top, Height = 180, FlowDirection = FlowDirection.TopDown, WrapContents = false};
+            var navigation = new FlowLayoutPanel {Dock = DockStyle.Top, Height = 236, FlowDirection = FlowDirection.TopDown, WrapContents = false};
             sidebar.Controls.Add(navigation); sidebar.Controls.Add(identity);
             var credit = new LinkLabel {Text = "Amir Rahimi\ngithub.com/aa70027\nv" + Assembly.GetExecutingAssembly().GetName().Version.ToString(3),
                 Dock = DockStyle.Bottom, Height = 84, LinkColor = Color.FromArgb(184, 222, 239), ForeColor = Color.White,
@@ -59,8 +59,9 @@ namespace Zrmm
             var home = new TabPage(I18n.T("داشبورد")) {Padding = new Padding(12), BackColor = BackColor};
             var options = new TabPage(I18n.T("تنظیمات")) {Padding = new Padding(8), BackColor = Color.White};
             var logPage = new TabPage(I18n.T("گزارش‌ها")) {Padding = new Padding(12), BackColor = Color.White};
-            tabs.TabPages.AddRange(new[] {home, options, logPage});
-            string[] navTitles = {I18n.T("داشبورد"), I18n.T("تنظیمات"), I18n.T("گزارش‌ها")};
+            var sourcePage = new TabPage(I18n.T("سورس‌های تصویر")) {Padding = new Padding(12), BackColor = Color.White};
+            tabs.TabPages.AddRange(new[] {home, options, logPage, sourcePage});
+            string[] navTitles = {I18n.T("داشبورد"), I18n.T("تنظیمات"), I18n.T("گزارش‌ها"), I18n.T("سورس‌های تصویر")};
             for (int i = 0; i < navTitles.Length; i++)
             {
                 int index = i; var button = NavigationButton(navTitles[i], 156);
@@ -76,7 +77,7 @@ namespace Zrmm
             var tiles = new TableLayoutPanel {Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2};
             for (int i = 0; i < 3; i++) tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.333f));
             for (int i = 0; i < 2; i++) tiles.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
-            receiverTile = new StatusTile(I18n.T("گیرندهٔ RTMP")); inputTile = new StatusTile(I18n.T("دریافت تصویر از OBS"));
+            receiverTile = new StatusTile(I18n.T("گیرندهٔ RTMP")); inputTile = new StatusTile(I18n.T("دریافت تصویر"));
             websocketTile = new StatusTile(I18n.T("کنترل WebSocket")); serverTile = new StatusTile(I18n.T("اتصال به سرور ارسال"));
             audioTile = new StatusTile(I18n.T("ارسال صدا")); videoTile = new StatusTile(I18n.T("ارسال تصویر"));
             tiles.Controls.Add(receiverTile, 0, 0); tiles.Controls.Add(inputTile, 1, 0); tiles.Controls.Add(websocketTile, 2, 0);
@@ -87,10 +88,10 @@ namespace Zrmm
             media.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48)); media.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 52));
             var previewHost = new Panel {Dock = DockStyle.Fill, BackColor = Color.FromArgb(19, 34, 48)};
             preview = new PictureBox {Dock = DockStyle.Fill, BackColor = previewHost.BackColor, SizeMode = PictureBoxSizeMode.Zoom};
-            previewEmpty = new Label {Text = I18n.T("در انتظار تصویر ورودی OBS؛ ضبط و ارسال لازم نیست"), ForeColor = Color.FromArgb(168, 189, 205),
+            previewEmpty = new Label {Text = I18n.T("هنوز تصویری برای پیش‌نمایش دریافت نشده است."), ForeColor = Color.FromArgb(168, 189, 205),
                 Dock = DockStyle.Bottom, Height = 30, TextAlign = ContentAlignment.MiddleCenter};
             previewHost.Controls.Add(preview); previewHost.Controls.Add(previewEmpty);
-            media.Controls.Add(Card(I18n.T("پیش‌نمایش ورودی OBS"), previewHost), 0, 0);
+            media.Controls.Add(Card(I18n.T("پیش‌نمایش سورس تصویر"), previewHost), 0, 0);
             var details = new TabControl {Dock = DockStyle.Fill};
             audio = TrackBox(); video = TrackBox();
             var audioDetails = new TabPage(I18n.T("صدا")) {Padding = new Padding(10)};
@@ -210,7 +211,8 @@ namespace Zrmm
             start = ButtonOf(I18n.T("ضبط و ارسال"), 146, async (s, e) => await StartStream()); start.BackColor = success;
             pause = ButtonOf(I18n.T("مکث"), 86, async (s, e) => await StopStream(true)); stop = ButtonOf(I18n.T("توقف"), 86, async (s, e) => await StopStream(false));
             banner = LabelOf("", 9, false); banner.Width = 280; banner.Dock = DockStyle.None; banner.Height = 36;
-            commandBar.Controls.AddRange(new Control[] {start, pause, stop, ButtonOf(I18n.T("تمام‌صفحه"), 122, (s, e) => Fullscreen()), banner});
+            BuildSourcePage(sourcePage);
+            commandBar.Controls.AddRange(new Control[] {start, pause, stop, ButtonOf(I18n.T("تمام‌صفحه"), 122, (s, e) => Fullscreen()), dashboardSource, banner});
             shell.Controls.Add(commandBar, 1, 3);
             var menu = new ContextMenuStrip();
             menu.Items.Add(I18n.T("نمایش برنامه"), null, (s, e) => RestoreWindow());

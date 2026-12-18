@@ -8,6 +8,7 @@ namespace Zrmm
     {
         public long id { get; set; }
         public string action { get; set; }
+        public string source_id { get; set; }
         public bool ok { get; set; }
         public string message { get; set; }
         private static readonly string PathName = Path.Combine(Settings.Folder, "remote-command.json");

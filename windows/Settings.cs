@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -7,6 +8,46 @@ using System.Web.Script.Serialization;
 
 namespace Zrmm
 {
+    public sealed class VideoSource
+    {
+        public string Id = "", Name = "", Kind = "obs", Address = "";
+        public bool Enabled = true, Preview = true;
+
+        public VideoSource Copy() { return (VideoSource)MemberwiseClone(); }
+
+        internal void Validate()
+        {
+            if (!Regex.IsMatch(Id ?? "", "^[a-f0-9]{32}$") || String.IsNullOrWhiteSpace(Name) || Name.Length > 80 ||
+                Name.Any(Char.IsControl) || Address == null || Address.Length > 2048 || Address.Any(Char.IsControl))
+                throw new InvalidOperationException(I18n.T("مشخصات سورس تصویر معتبر نیست."));
+            if (Kind == "obs") return;
+            if (Kind == "device" && Address.Length > 0 && !Address.Contains(":audio=")) return;
+            if (Kind == "screen" && Address.Length > 0) return;
+            Uri link;
+            if (Kind == "network" && Uri.TryCreate(Address, UriKind.Absolute, out link) && link.Host.Length > 0 &&
+                (link.Scheme == "rtmp" || link.Scheme == "rtmps" || link.Scheme == "rtsp" || link.Scheme == "rtsps")) return;
+            throw new InvalidOperationException(I18n.T("ورودی تصویر معتبر نیست."));
+        }
+    }
+
+    public sealed class VideoSourceList
+    {
+        public const int Limit = 24;
+        public string Selected = "00000000000000000000000000000001";
+        public VideoSource[] Items = {new VideoSource {Id = "00000000000000000000000000000001", Name = "OBS"}};
+        internal VideoSource Active { get { return Items.FirstOrDefault(item => item.Id == Selected && item.Enabled); } }
+        internal void Validate()
+        {
+            if (Items == null || Items.Length > Limit || Items.Any(item => item == null))
+                throw new InvalidOperationException(I18n.T("فهرست سورس‌های تصویر معتبر نیست."));
+            foreach (var item in Items) item.Validate();
+            if (Items.Select(item => item.Id).Distinct().Count() != Items.Length || Items.Count(item => item.Kind == "obs") > 1 ||
+                Items.Where(item => item.Kind == "device").GroupBy(item => item.Address, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1) ||
+                (Items.Any(item => item.Enabled) ? Active == null : Selected != ""))
+                throw new InvalidOperationException(I18n.T("فهرست سورس‌های تصویر معتبر نیست."));
+        }
+    }
+
     public sealed class Settings
     {
         public string Server = "https://www.zrmm.ir/live/studio/";
@@ -25,6 +66,7 @@ namespace Zrmm
         public string IngestUrl = "rtmp://127.0.0.1:1935/program";
         public string UpdateSource = "Auto", GithubRepository = "aa70027/obs-media-relay-studio";
         public string GithubToken = "", UpdateServer = "";
+        public volatile VideoSourceList VideoSources = new VideoSourceList();
         public static readonly string Folder = Environment.GetEnvironmentVariable("ZRMM_STUDIO_DATA") ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZRMM Studio");
 
@@ -44,6 +86,9 @@ namespace Zrmm
                 settings.Token = Unprotect(settings.Token);
                 settings.ObsPassword = Unprotect(settings.ObsPassword);
                 settings.GithubToken = Unprotect(settings.GithubToken);
+                foreach (var item in settings.VideoSources.Items)
+                    if (item.Kind == "network") item.Address = Unprotect(item.Address);
+                settings.VideoSources.Validate();
                 return settings;
             }
             catch (Exception) { return new Settings(); }
@@ -93,12 +138,23 @@ namespace Zrmm
         private static readonly object FileGate = new object();
         public void Save()
         {
-            lock (FileGate) SaveCore();
+            lock (FileGate) SaveCore(VideoSources);
         }
-        private void SaveCore()
+        internal void SaveSources(VideoSourceList sources)
+        {
+            lock (FileGate)
+            {
+                SaveCore(sources);
+                VideoSources = sources;
+            }
+        }
+        private void SaveCore(VideoSourceList sources)
         {
             Directory.CreateDirectory(Folder);
             var copy = (Settings)MemberwiseClone();
+            copy.VideoSources = new VideoSourceList {Selected = sources.Selected, Items = sources.Items.Select(item => item.Copy()).ToArray()};
+            foreach (var item in copy.VideoSources.Items)
+                if (item.Kind == "network") item.Address = Protect(item.Address);
             copy.Token = Protect(Token); copy.ObsPassword = Protect(ObsPassword); copy.GithubToken = Protect(GithubToken);
             var file = Path.Combine(Folder, "settings.json");
             File.WriteAllText(file + ".new", new JavaScriptSerializer().Serialize(copy));
