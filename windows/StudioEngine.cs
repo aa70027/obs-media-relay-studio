@@ -834,7 +834,12 @@ namespace Zrmm
             }
             // Legacy capture folders used reset timestamps and need their original recovery.
             else if (start == 0 && end > 1000000000)
-                start = end - ProbeDuration(source, track.Name == "video" ? "v:0" : "a:0");
+            {
+                double ignored, durationFromMedia;
+                if (track == Audio) ProbeAudioPackets(source, out ignored, out durationFromMedia);
+                else durationFromMedia = ProbeDuration(source, "v:0");
+                start = end - durationFromMedia;
+            }
             double duration = end - start;
             if (!(track == Audio ? PositiveDuration(duration) : ValidDuration(duration, Settings.Seconds)))
                 throw new InvalidDataException(I18n.T("مدت قطعه نامعتبر است؛ مدت واقعی=") +
@@ -919,30 +924,35 @@ namespace Zrmm
             try
             {
                 string list = Path.Combine(split, "parts.csv");
-                using (var process = StartProcess(Ffmpeg, "-hide_banner -loglevel error -nostdin -y -copyts -start_at_zero -i " + Quote(source) +
+                using (var process = StartProcess(Ffmpeg, "-hide_banner -loglevel error -nostdin -y -copyts -i " + Quote(source) +
                     " -map 0:a:0 -vn -c:a copy -f segment -segment_time " + Settings.Seconds +
-                    " -reset_timestamps 1 -segment_list_type csv -segment_list " + Quote(list) + " " + Quote(Path.Combine(split, "part-%06d.ts")), false))
+                    " -reset_timestamps 0 -segment_format_options mpegts_copyts=1 -segment_list_type csv -segment_list " +
+                    Quote(list) + " " + Quote(Path.Combine(split, "part-%06d.ts")), false))
                 {
                     var output = process.StandardOutput.ReadToEndAsync(); var error = process.StandardError.ReadToEndAsync();
                     if (!process.WaitForExit(60000)) { Kill(process); throw new IOException("Audio recovery segmentation timed out"); }
                     if (process.ExitCode != 0) throw new IOException(error.Result);
                 }
-                int queued = 0;
+                var parts = new List<Tuple<string, double, double>>();
+                double? firstPart = null;
                 foreach (string line in File.ReadLines(list))
                 {
-                    var match = Regex.Match(line, "(part-[0-9]+\\.ts)\"?,([0-9.]+),([0-9.]+)$");
+                    var match = Regex.Match(line, "^\"?(part-[0-9]+\\.ts)\"?,(-?[0-9.]+),-?[0-9.]+$");
                     if (!match.Success) throw new InvalidDataException("Invalid recovery segment list");
-                    double begin = Double.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
-                    double end = Double.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture);
-                    if (!PositiveDuration(end - begin)) continue;
-                    QueueFile(Audio, Path.Combine(split, match.Groups[1].Value), stamp + begin, end - begin); queued++;
+                    string part = Path.Combine(split, match.Groups[1].Value);
+                    double start, length;
+                    ProbeAudioPackets(part, out start, out length);
+                    double partStart = UnwrapTimestamp(start, firstPart ?? start);
+                    if (!firstPart.HasValue) firstPart = partStart;
+                    parts.Add(Tuple.Create(part, stamp + (partStart - firstPart.Value), length));
                 }
-                if (queued == 0) throw new InvalidDataException("Audio recovery produced no media");
+                if (parts.Count == 0) throw new InvalidDataException("Audio recovery produced no media");
+                foreach (var part in parts) QueueFile(Audio, part.Item1, part.Item2, part.Item3);
                 File.Delete(source);
                 if (File.Exists(source + ".timing.json")) File.Delete(source + ".timing.json");
                 if (File.Exists(source + ".closed.json")) File.Delete(source + ".closed.json");
                 Log("Long audio preserved and remuxed without re-encoding: " + duration.ToString("F3", CultureInfo.InvariantCulture) +
-                    " s; queued=" + queued, "info", "audio-recovery");
+                    " s; queued=" + parts.Count, "info", "audio-recovery");
             }
             finally { try { Directory.Delete(split, true); } catch (IOException) { } }
         }
@@ -962,7 +972,9 @@ namespace Zrmm
                     string timing = source + ".timing.json";
                     if (File.Exists(timing))
                     {
-                        var metadata = Object(File.ReadAllText(timing)); stamp = Convert.ToDouble(metadata["stamp"]); duration = Convert.ToDouble(metadata["duration"]);
+                        var metadata = Object(File.ReadAllText(timing)); stamp = Convert.ToDouble(metadata["stamp"]);
+                        double ignored;
+                        ProbeAudioPackets(source, out ignored, out duration);
                     }
                     else
                     {
@@ -976,7 +988,8 @@ namespace Zrmm
                         }
                         else
                         {
-                            duration = ProbeDuration(source, "a:0");
+                            double ignored;
+                            ProbeAudioPackets(source, out ignored, out duration);
                             stamp = (File.GetCreationTimeUtc(source) - Epoch).TotalSeconds + clockOffset;
                         }
                     }
@@ -1047,7 +1060,12 @@ namespace Zrmm
 
         private static string ProbeInterval(string path, string stream, out double start, out double duration)
         {
-            string entries = stream == "v:0" ? "start_time,duration,width,height,avg_frame_rate" : "start_time,duration";
+            if (stream == "a:0")
+            {
+                ProbeAudioPackets(path, out start, out duration);
+                return "";
+            }
+            const string entries = "start_time,duration,width,height,avg_frame_rate";
             using (var probe = StartProcess(Ffprobe, "-v error -select_streams " + stream +
                 " -show_entries stream=" + entries + " -of json " + Quote(path), false))
             {
@@ -1074,6 +1092,69 @@ namespace Zrmm
                 {
                     var failureDetail = new InvalidDataException("Media interval probe failed; file=" + path + "; stream=" + stream + "; stderr=" + error.Result, failure);
                     failureDetail.Data["code"] = "media_interval_unavailable"; throw failureDetail;
+                }
+            }
+        }
+
+        internal static void ReadAudioPacketInterval(TextReader input, out double start, out double duration)
+        {
+            const long clockPeriod = 1L << 33;
+            long first = 0, previous = 0, last = 0, end = 0, lastDuration = 0, frameDuration = 0;
+            bool found = false;
+            string line;
+            while ((line = input.ReadLine()) != null)
+            {
+                if (!line.StartsWith("pts=", StringComparison.Ordinal)) continue;
+                int delimiter = line.IndexOf('|');
+                long pts;
+                if (delimiter < 0 || !Int64.TryParse(line.Substring(4, delimiter - 4), NumberStyles.Integer, CultureInfo.InvariantCulture, out pts))
+                    throw new InvalidDataException("Audio packet timestamp unavailable");
+                const string key = "|duration=";
+                int offset = line.IndexOf(key, StringComparison.Ordinal);
+                long length = 0;
+                if (offset >= 0)
+                {
+                    offset += key.Length;
+                    int next = line.IndexOf('|', offset);
+                    Int64.TryParse(next < 0 ? line.Substring(offset) : line.Substring(offset, next - offset),
+                        NumberStyles.Integer, CultureInfo.InvariantCulture, out length);
+                }
+                if (!found) { first = pts; found = true; }
+                else pts += clockPeriod * (long)Math.Round((previous - pts) / (double)clockPeriod);
+                long position = pts - first;
+                if (length > 0) { frameDuration = length; end = Math.Max(end, position + length); }
+                if (position >= last) { last = position; lastDuration = length; }
+                previous = pts;
+            }
+            if (!found || frameDuration <= 0) throw new InvalidDataException("Audio packet duration unavailable");
+            // MPEG-TS timestamps are 90 kHz. Keep real PTS gaps and include the final AAC frame.
+            start = first / 90000.0;
+            duration = Math.Max(end, last + (lastDuration > 0 ? lastDuration : frameDuration)) / 90000.0;
+        }
+
+        private static void ProbeAudioPackets(string path, out double start, out double duration)
+        {
+            using (var probe = StartProcess(Ffprobe, "-v error -select_streams a:0 -show_packets " +
+                "-show_entries packet=pts,duration -of compact=p=0 " + Quote(path), false))
+            {
+                var errors = probe.StandardError.ReadToEndAsync();
+                var interval = Task.Run(() => {
+                    double first, span;
+                    ReadAudioPacketInterval(probe.StandardOutput, out first, out span);
+                    return Tuple.Create(first, span);
+                });
+                try
+                {
+                    if (!probe.WaitForExit(8000)) { Kill(probe); throw new IOException("Audio packet probe timed out"); }
+                    if (probe.ExitCode != 0) throw new InvalidDataException(errors.Result);
+                    var measured = interval.GetAwaiter().GetResult();
+                    start = measured.Item1; duration = measured.Item2;
+                }
+                catch (Exception failure)
+                {
+                    var error = new InvalidDataException("Audio packet interval unavailable; file=" + path, failure);
+                    error.Data["code"] = "media_interval_unavailable";
+                    throw error;
                 }
             }
         }
