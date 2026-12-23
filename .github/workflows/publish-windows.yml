@@ -1,8 +1,8 @@
-name: Publish signed Windows release
+name: Publish signed ZRMM Studio 1.3.10
 on:
   push:
-    branches: ['codex/release-*']
-    paths: ['release-upload/**', '.github/workflows/publish-windows.yml']
+    branches: [codex/release-1.3.10]
+    paths: ['.github/workflows/publish-windows.yml']
 permissions:
   contents: write
 concurrency:
@@ -12,20 +12,58 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: 1.3.10
+      SOURCE_COMMIT: 834af9ce617d366a263e74aa1a928abf21f4e63d
+      INSTALLER: ZRMM-Studio-1.3.10-Setup.exe
+      MANIFEST_SHA: 032c8910d60c3559294b5f0d89d6c74b79172f011ad51f267ce9106d0b810f8c
     steps:
       - uses: actions/checkout@v6
-      - name: Assemble and verify publisher-signed installer
-        id: verify
-        run: node .github/scripts/verify-release.cjs
-      - name: Publish verified release assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_VERSION: ${{ steps.verify.outputs.version }}
-          RELEASE_FILE: ${{ steps.verify.outputs.filename }}
+      - name: Download and verify the signed production build
+        shell: bash
         run: |
-          SOURCE_COMMIT="$(cat release-upload/source-commit.txt)"
-          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
-          gh release create "v$RELEASE_VERSION" "dist/$RELEASE_FILE" dist/latest.json \
-            --target "$SOURCE_COMMIT" --title "ZRMM Studio $RELEASE_VERSION" \
-            --notes-file release-upload/notes.md --latest
+          set -euo pipefail
+          mkdir -p dist
+          curl --fail --silent --show-error --location --retry 3 --max-time 180 \
+            "https://www.zrmm.ir/zrmm-release-1310-SixUIW8OWoglLEs6/$INSTALLER" -o "dist/$INSTALLER"
+          curl --fail --silent --show-error --location --retry 3 --max-time 30 \
+            https://www.zrmm.ir/live/studio/releases/latest.json -o dist/latest.json
+          printf '%s  %s\n' "$MANIFEST_SHA" dist/latest.json | sha256sum --check
+          test "$(stat -c %s "dist/$INSTALLER")" = 110395392
+          node <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const manifest = JSON.parse(fs.readFileSync('dist/latest.json', 'utf8'));
+          const xml = fs.readFileSync('windows/UpdatePublicKey.xml', 'utf8');
+          const field = name => Buffer.from(xml.match(new RegExp('<' + name + '>([^<]+)</' + name + '>'))[1], 'base64').toString('base64url');
+          const key = crypto.createPublicKey({key: {kty: 'RSA', n: field('Modulus'), e: field('Exponent')}, format: 'jwk'});
+          const signed = [manifest.version, manifest.filename, manifest.sha256].join('\n');
+          if (manifest.version !== process.env.VERSION || manifest.filename !== process.env.INSTALLER ||
+              !crypto.verify('sha256', Buffer.from(signed), key, Buffer.from(manifest.signature, 'base64'))) {
+            throw new Error('Manifest signature or release version is invalid');
+          }
+          const digest = crypto.createHash('sha256').update(fs.readFileSync('dist/' + manifest.filename)).digest('hex');
+          if (digest !== manifest.sha256) throw new Error('Installer checksum differs from the signed manifest');
+          NODE
+      - name: Publish verified assets as the latest release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          - Retrieve OBS scenes and sources from the Windows sender through its authenticated server connection.
+          - Route website scene, source visibility and camera changes to the sender's own OBS instance.
+          - Return pending-command results to the website and show connection or login errors.
+          - Reject stale scene/source selections and restore camera states when a multi-source switch fails.
+
+          Install version 1.3.10 on the Windows sender to enable the website relay.
+          The Windows installer and signed update manifest match the production server.
+          NOTES
+          gh release create "v$VERSION" "dist/$INSTALLER" dist/latest.json \
+            --target "$SOURCE_COMMIT" --title "ZRMM Studio $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg name "$INSTALLER" --arg version "v$VERSION" \
+            --arg installer "sha256:$(jq -r .sha256 dist/latest.json)" --arg manifest "sha256:$MANIFEST_SHA" \
+            '.tag_name == $version and (.draft | not) and (.prerelease | not) and
+             any(.assets[]; .name == $name and .state == "uploaded" and .size == 110395392 and .digest == $installer) and
+             any(.assets[]; .name == "latest.json" and .state == "uploaded" and .digest == $manifest)'
