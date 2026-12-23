@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Web.Script.Serialization;
 
 namespace Zrmm
@@ -9,6 +10,8 @@ namespace Zrmm
         public long id { get; set; }
         public string action { get; set; }
         public string source_id { get; set; }
+        public Dictionary<string, object> payload { get; set; }
+        public Dictionary<string, object> response { get; set; }
         public bool ok { get; set; }
         public string message { get; set; }
         private static readonly string PathName = Path.Combine(Settings.Folder, "remote-command.json");

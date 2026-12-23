@@ -93,6 +93,36 @@ def test(client=None):
             assert call("api/poll", upload, pulse)["command"] == {"id": switch, "action": "video-source", "source_id": source}
             call("api/command-ack", upload, {"client_id": client_id, "id": switch, "ok": True})
             assert origin.command_status(switch)["state"] == "done"
+            obs_pulse = {"client_id": client_id, "selected_video_source": source, "obs_panel_version": 1,
+                         "video_sources": [{"id": source, "name": "OBS", "enabled": True, "kind": "obs"}]}
+            call("api/poll", upload, obs_pulse)
+            command = call("api/command", admin, {"action": "obs-panel", "client_id": client_id,
+                                                 "payload": {"action": "status"}})["id"]
+            assert call("api/command", admin, {"action": "obs-panel", "client_id": client_id,
+                                               "payload": {"action": "status"}})["id"] == command
+            delivery = call("api/poll", upload, obs_pulse)["command"]
+            assert delivery == {"id": command, "action": "obs-panel", "payload": {"action": "status"}}
+            assert call("api/poll", upload, {"client_id": client_id})["command"] is None
+            result = {"ok": True, "scene": "Program", "scenes": ["Program"], "items": []}
+            call("api/command-ack", upload, {"client_id": "b" * 32, "id": command, "ok": True, "response": result})
+            assert origin.command_status(command)["state"] == "pending"
+            call("api/command-ack", upload, {"client_id": client_id, "id": command, "ok": True, "response": result})
+            stored = call("api/command?id=" + str(command), admin)
+            assert stored["state"] == "done" and stored["response"] == result and stored["client_id"] == client_id
+            call("api/poll", upload, obs_pulse)
+            command = call("api/command", admin, {"action": "obs-panel", "client_id": client_id,
+                                                 "payload": {"action": "status"}})["id"]
+            with origin.connection() as db:
+                db.execute("UPDATE commands SET created=0 WHERE id=?", (command,))
+            assert call("api/poll", upload, obs_pulse)["command"] is None
+            assert origin.command_status(command)["state"] == "expired"
+            for bad in ({"action": "DeleteScene"}, {"action": "source", "id": 1, "program": "Program", "scene": "Program", "name": "Cam", "enabled": "true"}):
+                try:
+                    call("api/command", admin, {"action": "obs-panel", "client_id": client_id, "payload": bad})
+                    raise AssertionError("Invalid OBS control request was accepted")
+                except HTTPError as error:
+                    assert error.code == 400
+            print("PASS: OBS relay command capability, client binding, idempotent enqueue, result storage, expiry and validation")
             if client:
                 environment = dict(os.environ, ZRMM_STUDIO_DATA=str(root / "windows"))
                 process = subprocess.Popen([str(Path(client).resolve()), base, upload],

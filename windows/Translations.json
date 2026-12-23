@@ -1471,6 +1471,13 @@
     "Error details",
     "تفاصيل الخطأ"
   ],
+  "فهرست OBS برای ارسال بیش از حد بزرگ است.": ["The OBS list is too large to send.", "قائمة OBS أكبر من الحد المسموح للإرسال."],
+  "فرمان کنترل OBS معتبر نیست.": ["Invalid OBS control request.", "طلب التحكم في OBS غير صالح."],
+  "صحنهٔ جاری تغییر کرده است. فهرست را تازه کنید.": ["The current scene changed. Refresh the list.", "تغير المشهد الحالي. حدّث القائمة."],
+  "صحنهٔ انتخاب‌شده در OBS پیدا نشد.": ["The selected OBS scene was not found.", "لم يُعثر على المشهد المحدد في OBS."],
+  "سورس در صحنهٔ جاری پیدا نشد. فهرست را تازه کنید.": ["The source was not found in the current scene. Refresh the list.", "لم يُعثر على المصدر في المشهد الحالي. حدّث القائمة."],
+  "تغییر دوربین کامل نشد. وضعیت سورس‌ها را در OBS بررسی کنید.": ["The camera change was incomplete. Check the source states in OBS.", "لم يكتمل تغيير الكاميرا. تحقّق من حالة المصادر في OBS."],
+  "سورس تصویر جاری OBS نیست.": ["The selected video source is not OBS.", "مصدر الفيديو الحالي ليس OBS."],
   "مشخصات سورس تصویر معتبر نیست.": ["Invalid video source details.", "بيانات مصدر الفيديو غير صالحة."],
   "فهرست سورس‌های تصویر معتبر نیست.": ["Invalid video source list.", "قائمة مصادر الفيديو غير صالحة."],
   "ورودی تصویر معتبر نیست.": ["Invalid video input.", "مدخل الفيديو غير صالح."],

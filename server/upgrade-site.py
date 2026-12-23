@@ -44,6 +44,7 @@ def upgrade(root):
     if control.is_file():
         content = control.read_text(encoding="utf-8")
         updated = add_source_panel(content)
+        updated = re.sub(r'(/live/assets/js/obs-panel\.js)(?:\?[^"\s>]*)?', r'\1?v=20261223-1310', updated)
         if updated != content:
             control.write_text(updated, encoding="utf-8")
 

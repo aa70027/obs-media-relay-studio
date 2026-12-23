@@ -10,8 +10,44 @@ import threading
 
 lock = threading.Lock()
 state = {"active": False, "starts": 0, "stops": 0, "connections": 0, "disconnects": 0, "clean_closes": 0}
+output_file = None
 salt, challenge = "test-salt", "test-challenge"
 password = "fixture-password"
+
+
+def state_path():
+    return Path(output_file or sys.argv[2])
+
+
+def panel_response(request):
+    name = request['requestType']
+    fields = request.get('requestData', {})
+    state.setdefault('scene', 'Program')
+    state.setdefault('sources', {1: True, 2: False, 3: True, 4: True, 5: True})
+    if name == 'GetSceneList':
+        return {'currentProgramSceneName': state['scene'], 'scenes': [{'sceneName': 'Backup'}, {'sceneName': 'Program'}]}
+    if name == 'SetCurrentProgramScene':
+        assert fields['sceneName'] in ('Program', 'Backup')
+        state['scene'] = fields['sceneName']
+        return {}
+    if name in ('GetSceneItemList', 'GetGroupSceneItemList'):
+        group = name == 'GetGroupSceneItemList'
+        assert fields['sceneName'] in ('Program', 'Backup', 'Cameras')
+        choices = [(5, 'NestedCam', 'dshow_input', False)] if group else [
+            (4, 'Cameras', 'group', True), (3, 'Overlay', 'image_source', False),
+            (2, 'Camera 2', 'dshow_input', False), (1, 'Camera 1', 'dshow_input', False)]
+        return {'sceneItems': [{'sourceName': label, 'inputKind': kind, 'isGroup': grouped,
+                               'sceneItemId': key, 'sceneItemEnabled': state['sources'][key]}
+                              for key, label, kind, grouped in choices]}
+    if name == 'SetSceneItemEnabled':
+        key = fields['sceneItemId']
+        if state.get('fail_item') == key:
+            state.pop('fail_item')
+            raise ValueError('Injected source switch failure')
+        state['sources'][key] = fields['sceneItemEnabled']
+        state['source_changes'] = state.get('source_changes', 0) + 1
+        return {}
+    return None
 
 
 def digest(value):
@@ -38,7 +74,7 @@ class Handler(socketserver.StreamRequestHandler):
             self.wfile.write(bytes([0x88,len(raw)])+raw);self.wfile.flush()
             with lock:
                 state['clean_closes']+=1
-                Path(sys.argv[2]).write_text(json.dumps(state))
+                state_path().write_text(json.dumps(state))
             raise EOFError
         if opcode in (9,10):
             if opcode==9:self.wfile.write(bytes([0x8a,len(raw)])+raw);self.wfile.flush()
@@ -65,7 +101,7 @@ class Handler(socketserver.StreamRequestHandler):
             self.wfile.write(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n".encode())
             with lock:
                 state['connections']+=1
-                Path(sys.argv[2]).write_text(json.dumps(state))
+                state_path().write_text(json.dumps(state))
             self.send({"op": 0, "d": {"rpcVersion": 1, "authentication": {"salt": salt, "challenge": challenge}}})
             identify = self.receive()
             if identify["d"].get("authentication") != digest(digest(password + salt) + challenge):
@@ -78,21 +114,26 @@ class Handler(socketserver.StreamRequestHandler):
                 request = self.receive()["d"]
                 name = request["requestType"]
                 with lock:
+                    status = {'result': True, 'code': 100}
                     if name == "StartStream":
                         state["active"] = True
                         state["starts"] += 1
                     elif name == "StopStream":
                         state["active"] = False
                         state["stops"] += 1
-                    response = {"outputActive": state["active"], "outputReconnecting": False} if name == "GetStreamStatus" else {}
-                    Path(sys.argv[2]).write_text(json.dumps(state))
-                self.send({"op": 7, "d": {"requestId": request["requestId"], "requestStatus": {"result": True, "code": 100}, "responseData": response}})
+                    try:
+                        response = {"outputActive": state["active"], "outputReconnecting": False} if name == "GetStreamStatus" else panel_response(request) or {}
+                    except ValueError:
+                        status = {'result': False, 'code': 500}
+                        response = {}
+                    state_path().write_text(json.dumps(state))
+                self.send({"op": 7, "d": {"requestId": request["requestId"], "requestStatus": status, "responseData": response}})
         except (EOFError, ConnectionError, TimeoutError):
             pass
         finally:
             with lock:
                 state['disconnects']+=1
-                Path(sys.argv[2]).write_text(json.dumps(state))
+                state_path().write_text(json.dumps(state))
 
 
 if __name__ == "__main__":

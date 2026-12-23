@@ -1617,6 +1617,7 @@ namespace Zrmm
                 client_id = ClientId, version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3),
                 radio_enabled = Settings.Radio, video_enabled = Settings.Video,
                 obs_stream_status = obsStreamStatus,
+                obs_panel_version = 1,
                 obs_video_receiving = UsesObsVideo && ObsReceiving,
                 video_sources = sources.Items.Select(item => new {id = item.Id, name = item.Name, kind = item.Kind, enabled = item.Enabled}).ToArray(),
                 selected_video_source = sources.Selected,
@@ -1638,14 +1639,15 @@ namespace Zrmm
                 var json = Object(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
                 var command = json["command"] as Dictionary<string, object>;
                 return command == null ? null : new RemoteCommand {id = Convert.ToInt64(command["id"]), action = (string)command["action"],
-                    source_id = command.ContainsKey("source_id") ? command["source_id"] as string : null};
+                    source_id = command.ContainsKey("source_id") ? command["source_id"] as string : null,
+                    payload = command.ContainsKey("payload") ? command["payload"] as Dictionary<string, object> : null};
             }
         }
 
         public async Task AcknowledgeCommand(RemoteCommand command)
         {
             var data = new JavaScriptSerializer().Serialize(new {client_id = ClientId, id = command.id,
-                ok = command.ok, message = command.message});
+                ok = command.ok, message = command.message, response = command.response});
             using (var request = Request("api/command-ack", new StringContent(data, Encoding.UTF8, "application/json")))
             using (var response = await http.SendAsync(request, diagnostics.Token).ConfigureAwait(false))
                 response.EnsureSuccessStatusCode();

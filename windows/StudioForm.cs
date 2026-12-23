@@ -202,7 +202,26 @@ namespace Zrmm
                 var applied = RemoteCommand.Load();
                 if (applied != null && applied.id == command.id) { await engine.AcknowledgeCommand(applied); return; }
                 engine.Log(I18n.T("فرمان تحت وب: ") + command.action, "info", "remote");
-                if (command.action == "video-source")
+                if (command.action == "obs-panel")
+                {
+                    try
+                    {
+                        var selected = settings.VideoSources.Active;
+                        if (selected == null || selected.Kind != "obs")
+                            throw new InvalidOperationException(I18n.T("سورس تصویر جاری OBS نیست."));
+                        command.response = await obsClient.Panel(settings, command.payload);
+                        if (System.Text.Encoding.UTF8.GetByteCount(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(command.response)) > 96 * 1024)
+                            throw new InvalidDataException(I18n.T("فهرست OBS برای ارسال بیش از حد بزرگ است."));
+                        command.ok = true;
+                    }
+                    catch (Exception error)
+                    {
+                        command.ok = false;
+                        command.response = null;
+                        command.message = error.Message;
+                    }
+                }
+                else if (command.action == "video-source")
                 {
                     command.ok = SelectVideoSource(command.source_id);
                     command.message = command.ok ? I18n.T("سورس تصویر انتخاب شد.") : I18n.T("سورس انتخاب‌شده در دسترس نیست.");

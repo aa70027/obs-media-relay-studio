@@ -32,6 +32,32 @@ ERROR_LOG_LIMIT = 5000
 ERROR_PAGE_SIZE = 100
 DURATIONS = (2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30)
 SOURCE_ID = re.compile(r"[a-f0-9]{32}")
+OBS_COMMAND_TTL = 30
+
+
+def obs_panel_payload(payload):
+    if not isinstance(payload, dict) or payload.get("action") not in ("status", "scene", "source", "camera"):
+        raise ValueError("Invalid OBS panel command")
+    action = payload["action"]
+    result = {"action": action}
+    if action == "status":
+        return result
+    keys = ("program", "scene", "name") if action in ("source", "camera") else ("program", "scene")
+    for key in keys:
+        value = payload.get(key)
+        if not isinstance(value, str) or not 0 < len(value) <= 1024:
+            raise ValueError("Invalid OBS scene or source")
+        result[key] = value
+    if action in ("source", "camera"):
+        item = payload.get("id")
+        if type(item) is not int or not 0 <= item <= 2147483647:
+            raise ValueError("Invalid OBS scene item")
+        result["id"] = item
+    if action == "source":
+        if not isinstance(payload.get("enabled"), bool):
+            raise ValueError("Invalid OBS source state")
+        result["enabled"] = payload["enabled"]
+    return result
 
 
 def source_inventory(values):
@@ -107,6 +133,9 @@ class Origin:
             columns = {row[1] for row in db.execute("PRAGMA table_info(commands)")}
             if "source_id" not in columns:
                 db.execute("ALTER TABLE commands ADD COLUMN source_id TEXT NOT NULL DEFAULT ''")
+            for name in ("payload", "response"):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE commands ADD COLUMN {name} TEXT NOT NULL DEFAULT '{{}}'")
         self.target_duration = 5
         self.traffic = TrafficMeter(self.db)
         self.write_playlists()
@@ -308,9 +337,10 @@ class Origin:
     def video_sources(self):
         pulse = self.get("heartbeat", {})
         return {"online": time.time() - pulse.get("received", 0) < 20,
-                "client_id": pulse.get("client_id"), "inventory": pulse.get("video_sources")}
+                "client_id": pulse.get("client_id"), "inventory": pulse.get("video_sources"),
+                "obs_panel_version": pulse.get("obs_panel_version", 0)}
 
-    def queue_command(self, action, source_id="", expected_client=None):
+    def queue_command(self, action, source_id="", expected_client=None, payload=None):
         pulse = self.get("heartbeat", {})
         client = pulse.get("client_id")
         if not client:
@@ -321,19 +351,46 @@ class Origin:
             inventory = pulse.get("video_sources") or {}
             if client != expected_client or not any(item["id"] == source_id and item["enabled"] for item in inventory.get("sources", [])):
                 raise ValueError("فهرست سورس‌ها تغییر کرده است. دوباره تلاش کنید.")
+        if action == "obs-panel":
+            payload = obs_panel_payload(payload)
+            if client != expected_client or pulse.get("obs_panel_version") != 1:
+                raise ValueError("برنامهٔ ویندوز را برای کنترل OBS به نسخهٔ ۱.۳.۱۰ به‌روز کنید.")
+            if (pulse.get("video_sources") or {}).get("kind") != "obs":
+                raise ValueError("سورس تصویر جاری OBS نیست.")
+        lane = "obs" if action == "obs-panel" else "video" if action == "video-source" else "stream"
         with self.connection() as db:
-            db.execute("UPDATE commands SET state='superseded' WHERE state='pending' AND client=? AND (action='video-source')=?",
-                       (client, action == "video-source"))
-            cursor = db.execute("INSERT INTO commands(client,action,created,state,source_id) VALUES (?,?,?,'pending',?)",
-                                (client, action, int(time.time()), source_id))
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("UPDATE commands SET state='expired' WHERE action='obs-panel' AND state='pending' AND created<?",
+                       (int(time.time()) - OBS_COMMAND_TTL,))
+            if lane == "obs":
+                pending = db.execute("SELECT id,payload FROM commands WHERE client=? AND action='obs-panel' AND state='pending'",
+                                     (client,)).fetchone()
+                if pending:
+                    if json.loads(pending[1]) == payload:
+                        return pending[0]
+                    raise ValueError("فرمان دیگری برای OBS در حال اجراست. دوباره تلاش کنید.")
+            else:
+                db.execute("UPDATE commands SET state='superseded' WHERE state='pending' AND client=? AND "
+                           "CASE WHEN action='obs-panel' THEN 'obs' WHEN action='video-source' THEN 'video' ELSE 'stream' END=?",
+                           (client, lane))
+            cursor = db.execute("INSERT INTO commands(client,action,created,state,source_id,payload) VALUES (?,?,?,'pending',?,?)",
+                                (client, action, int(time.time()), source_id, json.dumps(payload or {})))
             command = cursor.lastrowid
             db.execute("DELETE FROM commands WHERE id NOT IN (SELECT id FROM commands ORDER BY id DESC LIMIT 100)")
         return command
 
     def command_status(self, command):
         with self.connection() as db:
-            row = db.execute("SELECT id,action,created,state,result FROM commands WHERE id=?", (command,)).fetchone()
-        return dict(zip(("id", "action", "created", "state", "result"), row)) if row else None
+            db.execute("UPDATE commands SET state='expired' WHERE id=? AND action='obs-panel' AND state='pending' AND created<?",
+                       (command, int(time.time()) - OBS_COMMAND_TTL))
+            row = db.execute("SELECT id,action,created,state,result,response,client FROM commands WHERE id=?", (command,)).fetchone()
+        if not row:
+            return None
+        result = dict(zip(("id", "action", "created", "state", "result"), row[:5]))
+        if row[1] == "obs-panel":
+            result["response"] = json.loads(row[5])
+            result["client_id"] = row[6]
+        return result
 
 
     @staticmethod
@@ -843,7 +900,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             size = int(self.headers.get("Content-Length", "0"))
             limits = {"/api/upload": 24 * 1024 * 1024, "/api/probe": 128 * 1024, "/api/errors": 256 * 1024,
-                      "/api/heartbeat": 32768, "/api/poll": 32768}
+                      "/api/heartbeat": 32768, "/api/poll": 32768, "/api/command-ack": 128 * 1024}
             limit = limits.get(path, 8192)
             if not 0 < size <= limit:
                 if path == "/api/upload": origin.issue("upload-size", f"Upload rejected: HTTP 413; bytes={size}; limit={limit}")
@@ -889,6 +946,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"accepted_ids": origin.record_errors(values.get("entries"))})
             if path == "/api/command":
                 action = values.get("action")
+                if action == "obs-panel":
+                    return self.json(200, {"ok": True, "id": origin.queue_command(action,
+                        expected_client=values.get("client_id"), payload=values.get("payload"))})
                 if action == "video-source":
                     source_id = values.get("source_id")
                     if not isinstance(source_id, str) or not SOURCE_ID.fullmatch(source_id):
@@ -899,10 +959,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"ok": True, "id": origin.queue_command(action)})
             if path == "/api/command-ack":
                 client = values.get("client_id", "")
+                response = values.get("response") or {}
+                if not isinstance(response, dict) or len(json.dumps(response, ensure_ascii=False).encode()) > 100 * 1024:
+                    raise ValueError("Invalid command response")
                 with origin.connection() as db:
-                    db.execute("UPDATE commands SET state=?,result=? WHERE id=? AND client=? AND state='pending'",
+                    db.execute("UPDATE commands SET state=?,result=?,response=? WHERE id=? AND client=? AND state='pending'",
                                ("done" if values.get("ok") is True else "failed", str(values.get("message", ""))[:1000],
-                                int(values["id"]), client))
+                                json.dumps(response), int(values["id"]), client))
                 return self.json(200, {"ok": True})
             if path == "/api/config":
                 value = int(values["buffer_seconds"])
@@ -914,6 +977,8 @@ class Handler(BaseHTTPRequestHandler):
                 states = {"recording", "waiting", "paused", "stopped", "uploading", "error", "priority_audio"}
                 pulse = {"received": int(time.time()), "radio_enabled": values.get("radio_enabled") is not False,
                          "video_enabled": values.get("video_enabled") is not False}
+                if values.get("obs_panel_version") == 1:
+                    pulse["obs_panel_version"] = 1
                 obs_stream_status = values.get("obs_stream_status")
                 if obs_stream_status in ("disabled", "unavailable", "reconnecting", "active", "stopped"):
                     pulse["obs_stream_status"] = obs_stream_status
@@ -943,12 +1008,16 @@ class Handler(BaseHTTPRequestHandler):
                     with origin.connection() as db:
                         db.execute("UPDATE commands SET state='expired' WHERE state='pending' AND created<?",
                                    (int(time.time()) - 120,))
-                        command = db.execute("SELECT id,action,source_id FROM commands WHERE client=? AND state='pending' "
-                                             "AND (action!='video-source' OR ?) ORDER BY id LIMIT 1",
-                                             (client, "video_sources" in pulse)).fetchone()
+                        db.execute("UPDATE commands SET state='expired' WHERE state='pending' AND action='obs-panel' AND created<?",
+                                   (int(time.time()) - OBS_COMMAND_TTL,))
+                        command = db.execute("SELECT id,action,source_id,payload FROM commands WHERE client=? AND state='pending' "
+                                             "AND (action!='video-source' OR ?) AND (action!='obs-panel' OR ?) ORDER BY id LIMIT 1",
+                                             (client, "video_sources" in pulse, pulse.get("obs_panel_version") == 1)).fetchone()
                     result = {"id": command[0], "action": command[1]} if command else None
                     if command and command[2]:
                         result["source_id"] = command[2]
+                    if command and command[1] == "obs-panel":
+                        result["payload"] = json.loads(command[3])
                     return self.json(200, {"command": result})
                 return self.json(200, {"ok": True})
         except (ValueError, TypeError, AttributeError, KeyError, OSError) as exc:
