@@ -1,8 +1,8 @@
-name: Publish signed Windows release
+name: Publish signed ZRMM Studio 1.3.11
 on:
   push:
-    branches: ['codex/release-*']
-    paths: ['release-upload/**', '.github/workflows/publish-windows.yml']
+    branches: [codex/release-1.3.11]
+    paths: ['.github/workflows/publish-windows.yml']
 permissions:
   contents: write
 concurrency:
@@ -12,20 +12,62 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: 1.3.11
+      SOURCE_COMMIT: 88304becade6900bb421d6030f7508c0584ffcfe
+      INSTALLER: ZRMM-Studio-1.3.11-Setup.exe
+      MANIFEST_SHA: 8389f7f83dbb5da516dfeeff2cca35e1763d19bd90f3890cb25dfcd2702bb00a
     steps:
       - uses: actions/checkout@v6
-      - name: Assemble and verify publisher-signed installer
-        id: verify
-        run: node .github/scripts/verify-release.cjs
-      - name: Publish verified release assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RELEASE_VERSION: ${{ steps.verify.outputs.version }}
-          RELEASE_FILE: ${{ steps.verify.outputs.filename }}
+      - name: Download and verify the signed production build
+        shell: bash
         run: |
-          SOURCE_COMMIT="$(cat release-upload/source-commit.txt)"
-          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || exit 1
-          gh release create "v$RELEASE_VERSION" "dist/$RELEASE_FILE" dist/latest.json \
-            --target "$SOURCE_COMMIT" --title "ZRMM Studio $RELEASE_VERSION" \
-            --notes-file release-upload/notes.md --latest
+          set -euo pipefail
+          mkdir -p dist
+          curl --fail --silent --show-error --location --retry 3 --max-time 180 \
+            "https://www.zrmm.ir/zrmm-release-1311-PUTwl73uDDLmHQU1/$INSTALLER" -o "dist/$INSTALLER"
+          curl --fail --silent --show-error --location --retry 3 --max-time 30 \
+            https://www.zrmm.ir/live/studio/releases/latest.json -o dist/latest.json
+          printf '%s  %s\n' "$MANIFEST_SHA" dist/latest.json | sha256sum --check
+          test "$(stat -c %s "dist/$INSTALLER")" = 110406656
+          node <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const manifest = JSON.parse(fs.readFileSync('dist/latest.json', 'utf8'));
+          const xml = fs.readFileSync('windows/UpdatePublicKey.xml', 'utf8');
+          const field = name => Buffer.from(xml.match(new RegExp('<' + name + '>([^<]+)</' + name + '>'))[1], 'base64').toString('base64url');
+          const key = crypto.createPublicKey({key: {kty: 'RSA', n: field('Modulus'), e: field('Exponent')}, format: 'jwk'});
+          const signed = [manifest.version, manifest.filename, manifest.sha256].join('\n');
+          if (manifest.version !== process.env.VERSION || manifest.filename !== process.env.INSTALLER ||
+              !crypto.verify('sha256', Buffer.from(signed), key, Buffer.from(manifest.signature, 'base64'))) {
+            throw new Error('Manifest signature or release version is invalid');
+          }
+          const digest = crypto.createHash('sha256').update(fs.readFileSync('dist/' + manifest.filename)).digest('hex');
+          if (digest !== manifest.sha256) throw new Error('Installer checksum differs from the signed manifest');
+          NODE
+      - name: Publish verified assets as the latest release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          - Configure audio queue thresholds for pausing and resuming video uploads.
+          - Enable or disable pausing video uploads to prioritize live and archived audio.
+          - Configure video queue retention beyond the server buffer; retain compatibility with older senders.
+          - Check, download and verify signed updates in the background while recording and uploading.
+          - Persist prepared updates for offline installation after a full stop or on next startup.
+          - Preserve pause sessions and prevent automatic recording restart after a manually stopped update.
+          - Recheck installer integrity before launch and prevent failed-install restart loops.
+
+          Defaults remain enabled audio priority, pause at 3 queued audio segments, resume at 1, and 30 seconds of video retention beyond the buffer.
+          Install version 1.3.11 on the Windows sender to enable the new settings and future background updates.
+          The signed installer and update manifest match the production server.
+          NOTES
+          gh release create "v$VERSION" "dist/$INSTALLER" dist/latest.json \
+            --target "$SOURCE_COMMIT" --title "ZRMM Studio $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+          gh api "repos/$GH_REPO/releases/latest" | jq -e --arg name "$INSTALLER" --arg version "v$VERSION" \
+            --arg installer "sha256:$(jq -r .sha256 dist/latest.json)" --arg manifest "sha256:$MANIFEST_SHA" \
+            '.tag_name == $version and (.draft | not) and (.prerelease | not) and
+             any(.assets[]; .name == $name and .state == "uploaded" and .size == 110406656 and .digest == $installer) and
+             any(.assets[]; .name == "latest.json" and .state == "uploaded" and .digest == $manifest)'
