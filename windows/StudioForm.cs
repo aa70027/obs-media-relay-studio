@@ -85,6 +85,8 @@ namespace Zrmm
         private readonly ComboBox source, encoder, duration;
         private readonly TextBox endpoint, token;
         private readonly NumericUpDown sync;
+        private readonly NumericUpDown pauseVideoQueue, resumeVideoQueue, videoRetention;
+        private readonly CheckBox audioPriority;
         private readonly CheckBox launch, radio, picture;
         private readonly Button start, pause, stop, save, update;
         private readonly Icon playIcon, pauseIcon, stopIcon, appIcon, errorIcon;
@@ -260,6 +262,7 @@ namespace Zrmm
         private async Task Initialize()
         {
             if (trayOnly) Hide();
+            if (await InitializeUpdates()) return;
             banner.Text = I18n.T("در حال بررسی انکودرها و ورودی‌های صدا…");
             engine.BeginMonitoring();
             try { await Task.Run(() => engine.EnsureObsRunning()); }
@@ -278,8 +281,7 @@ namespace Zrmm
                 engine.BeginMonitoring();
                 await buffer;
                 detected = true;
-                if (trayOnly && settings.AutoStart && settings.Token.Length != 0) await StartStream();
-                await CheckUpdate(false);
+                if (trayOnly && settings.AutoStart && settings.Token.Length != 0 && !Environment.GetCommandLineArgs().Contains("--no-autostart")) await StartStream();
             }
             catch (Exception error)
             { banner.Text = error.Message; engine.LogException(error, "ui.startup", "startup"); }
@@ -321,6 +323,10 @@ namespace Zrmm
                 settings.Encoder = Convert.ToString(encoder.SelectedItem);
                 settings.Seconds = Convert.ToInt32(duration.SelectedItem);
                 settings.AudioDelay = (int)sync.Value;
+                settings.AudioPriorityEnabled = audioPriority.Checked;
+                settings.AudioPauseVideoQueue = (int)pauseVideoQueue.Value;
+                settings.AudioResumeVideoQueue = (int)resumeVideoQueue.Value;
+                settings.VideoRetentionSeconds = (int)videoRetention.Value;
                 settings.AutoStart = launch.Checked;
                 settings.Radio = radio.Checked;
                 settings.Video = picture.Checked;
@@ -367,6 +373,7 @@ namespace Zrmm
             try
             {
                 controlWarning = null;
+                updateInstallAllowed = false;
                 engine.Start(gpu); tabs.SelectedIndex = 0;
                 if (settings.ObsControl && UsesObs) BeginObsControl(true);
                 return Task.FromResult(engine.Running);
@@ -417,6 +424,7 @@ namespace Zrmm
             {
                 await engine.Stop(hold);
                 if (!hold && settings.ObsControl && UsesObs) await ControlObs(false);
+                if (!hold && !engine.Busy) updateInstallAllowed = true;
                 return !engine.Busy;
             }
             catch (Exception error)
@@ -624,29 +632,6 @@ namespace Zrmm
                 "ZRMM-Studio-Setup.exe");
             try { Process.Start(installer, "--rollback"); Exit(); }
             catch (Exception error) { banner.Text = error.Message; }
-        }
-
-        private async Task CheckUpdate(bool interactive)
-        {
-            update.Enabled = false;
-            try
-            {
-                var release = await Updates.Check(settings);
-                if (release == null)
-                {
-                    if (interactive) banner.Text = I18n.T("آخرین نسخه نصب است.");
-                    return;
-                }
-                if (engine.Busy) { banner.Text = I18n.T("نصب آپدیت بعد از پایان پخش امکان‌پذیر است."); return; }
-                banner.Text = I18n.T("در حال دریافت و بررسی امضای آپدیت…");
-                string installer = await Updates.Download(release);
-                if (engine.Busy) { banner.Text = I18n.T("آپدیت دریافت شد. بعد از پایان پخش آن را نصب کنید."); return; }
-                Process.Start(installer, "--update --language=" + settings.Language);
-                Exit();
-            }
-            catch (Exception error)
-            { if (interactive) banner.Text = I18n.T("آپدیت: ") + error.Message; engine.LogException(error, "ui.update", "update"); }
-            finally { update.Enabled = true; }
         }
 
         private static Icon StatusIcon(string state, Color color)

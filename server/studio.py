@@ -249,7 +249,9 @@ class Origin:
                 db.execute("INSERT INTO audio_archive VALUES (?,?,?,?,?)", (stamp, duration, digest, filename, int(time.time())))
         return {"accepted": True, "archived": True, "duplicate": bool(row)}
 
-    def store(self, track, stamp, duration, content, timing=1, target=5, archive_only=False, video_quality=""):
+    def store(self, track, stamp, duration, content, timing=1, target=5, archive_only=False, video_quality="", video_retention=30):
+        if type(video_retention) is not int or not 0 <= video_retention <= 3600:
+            raise ValueError("Invalid video retention")
         now = int(time.time())
         if track == "audio":
             with self.connection() as db:
@@ -258,7 +260,7 @@ class Origin:
                 result = self.archive_audio(stamp, duration, content)
                 self.traffic.segment(track, len(content), duration)
                 return result
-        if track != "audio" and stamp <= now - self.buffer() - 30:
+        if track != "audio" and stamp <= now - self.buffer() - video_retention:
             return {"accepted": False, "reason": "expired"}
         digest = hashlib.sha256(content).hexdigest()
         filename = f"{track}-{stamp}-{digest[:16]}.ts"
@@ -938,7 +940,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Expected MPEG-TS")
                 return self.json(200, origin.store(track, stamp, duration, content, timing, target,
                                                    self.headers.get("X-Archive-Only") == "1",
-                                                   self.headers.get("X-Video-Quality", "")))
+                                                   self.headers.get("X-Video-Quality", ""),
+                                                   int(self.headers.get("X-Video-Retention", "30"))))
             values = json.loads(content)
             if not isinstance(values, dict):
                 raise ValueError("Expected object")

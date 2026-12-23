@@ -53,6 +53,8 @@ namespace Zrmm
         public string Server = "https://www.zrmm.ir/live/studio/";
         public string AudioSource = "OBS", Encoder = "Auto", Token = "";
         public int Seconds = 5, AudioDelay, Buffer = 120;
+        public bool AudioPriorityEnabled = true;
+        public int AudioPauseVideoQueue = 3, AudioResumeVideoQueue = 1, VideoRetentionSeconds = 30;
         public bool AutoStart, Video = true, Radio = true;
         public string Language = "fa";
         public bool Notifications = true;
@@ -96,6 +98,9 @@ namespace Zrmm
 
         public void Validate()
         {
+            if (AudioPauseVideoQueue < 1 || AudioPauseVideoQueue > 10000 || AudioResumeVideoQueue < 0 ||
+                AudioResumeVideoQueue >= AudioPauseVideoQueue || VideoRetentionSeconds < 0 || VideoRetentionSeconds > 3600)
+                throw new InvalidOperationException(I18n.T("آستانهٔ شروع مجدد باید کمتر از آستانهٔ توقف باشد؛ زمان نگهداری بین صفر و ۳۶۰۰ ثانیه است."));
             if (Array.IndexOf(new[] {2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30}, Seconds) < 0 || AudioDelay < -1500 || AudioDelay > 1500 ||
                 Array.IndexOf(new[] {"Auto", "libx264", "h264_nvenc", "h264_qsv", "h264_amf"}, Encoder) < 0)
                 throw new InvalidOperationException(I18n.T("گزینهٔ تنظیمات معتبر نیست."));

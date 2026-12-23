@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Web.Script.Serialization;
 
 namespace Zrmm
@@ -24,6 +25,8 @@ namespace Zrmm
     }
     internal static class Updates
     {
+        private static readonly SemaphoreSlim DownloadGate = new SemaphoreSlim(1, 1);
+        private static readonly string ReadyFile = Path.Combine(Settings.Folder, "Updates", "prepared-update.json");
         private static readonly HttpClient Client = new HttpClient(new HttpClientHandler {AllowAutoRedirect = false}) {Timeout = TimeSpan.FromMinutes(8)};
         private static readonly HttpClient MetadataClient = new HttpClient(new HttpClientHandler {AllowAutoRedirect = false}) {Timeout = TimeSpan.FromSeconds(15)};
         private static bool GithubHost(string host)
@@ -138,9 +141,16 @@ namespace Zrmm
         }
         public static async Task<string> Download(Release release)
         {
+            await DownloadGate.WaitAsync().ConfigureAwait(false);
+            try { return await DownloadCore(release).ConfigureAwait(false); }
+            finally { DownloadGate.Release(); }
+        }
+
+        private static async Task<string> DownloadCore(Release release)
+        {
             VerifyManifest(release);
             var folder = Path.Combine(Settings.Folder, "Updates"); Directory.CreateDirectory(folder);
-            var target = Path.Combine(folder, release.filename); var pending = target + ".download";
+            var target = Path.Combine(folder, release.filename); var pending = target + ".download-" + Guid.NewGuid().ToString("N");
             try
             {
                 using (var deadline = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(8)))
@@ -156,14 +166,70 @@ namespace Zrmm
                         await output.WriteAsync(bytes, 0, count).ConfigureAwait(false);
                     }
                 }
-                using (var hash = SHA256.Create())
-                using (var file = File.OpenRead(pending))
-                    if (!BitConverter.ToString(hash.ComputeHash(file)).Replace("-", "").Equals(release.sha256, StringComparison.OrdinalIgnoreCase))
-                        throw new CryptographicException(I18n.T("هش نصب‌کننده معتبر نیست."));
+                VerifyInstaller(pending, release);
                 if (File.Exists(target)) File.Replace(pending, target, null); else File.Move(pending, target);
                 return target;
             }
             finally { if (File.Exists(pending)) File.Delete(pending); }
+        }
+
+        private static void VerifyInstaller(string path, Release release)
+        {
+            VerifyManifest(release);
+            using (var hash = SHA256.Create())
+            using (var file = File.OpenRead(path))
+                if (!BitConverter.ToString(hash.ComputeHash(file)).Replace("-", "").Equals(release.sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new CryptographicException(I18n.T("هش نصب‌کننده معتبر نیست."));
+        }
+
+        internal static string VerifyPrepared(Release release)
+        {
+            VerifyManifest(release);
+            var file = Path.Combine(Settings.Folder, "Updates", release.filename);
+            VerifyInstaller(file, release);
+            return file;
+        }
+
+        internal static Release Prepared()
+        {
+            if (!File.Exists(ReadyFile)) return null;
+            if (new FileInfo(ReadyFile).Length > 65536) throw new InvalidDataException(I18n.T("فهرست نسخه معتبر نیست."));
+            var release = new JavaScriptSerializer().Deserialize<Release>(File.ReadAllText(ReadyFile));
+            VerifyManifest(release);
+            var version = new Version(release.version);
+            if (new Version(version.Major, version.Minor, version.Build, 0) <= Assembly.GetExecutingAssembly().GetName().Version)
+                return null;
+            VerifyPrepared(release);
+            return release;
+        }
+
+        internal static void ConsumePrepared()
+        {
+            // A failed installer may restart the old application. Do not retry
+            // the same installation immediately in a startup loop.
+            File.Delete(ReadyFile);
+        }
+
+        internal static async Task<Release> Prepare(Release release)
+        {
+            await DownloadGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                bool download = false;
+                try { VerifyPrepared(release); }
+                catch (Exception error)
+                {
+                    if (!(error is IOException || error is CryptographicException || error is UnauthorizedAccessException)) throw;
+                    download = true;
+                }
+                if (download) await DownloadCore(release).ConfigureAwait(false);
+                var stored = new Release {version = release.version, filename = release.filename, sha256 = release.sha256, signature = release.signature};
+                string pending = ReadyFile + ".new";
+                File.WriteAllText(pending, new JavaScriptSerializer().Serialize(stored));
+                if (File.Exists(ReadyFile)) File.Replace(pending, ReadyFile, null); else File.Move(pending, ReadyFile);
+                return stored;
+            }
+            finally { DownloadGate.Release(); }
         }
     }
 }

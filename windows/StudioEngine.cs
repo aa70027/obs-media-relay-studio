@@ -872,7 +872,7 @@ namespace Zrmm
             track.CaptureError = null;
             Log(I18n.T("قطعه وارد صف شد: ") + Path.GetFileName(destination) + I18n.T("؛ ") +
                 bytes + I18n.T(" بایت."), "info", track.Name);
-            if (track == Audio && Directory.EnumerateFiles(track.Queue, "*.ts").Take(3).Count() >= 3)
+            if (track == Audio && Settings.AudioPriorityEnabled && Directory.EnumerateFiles(track.Queue, "*.ts").Take(Settings.AudioPauseVideoQueue).Count() >= Settings.AudioPauseVideoQueue)
                 SetAudioPriority(true);
             if (track == Audio) lock (priorityLock) { if (archiveUpload != null) { AudioArchive.LastFailureCode = "live_audio_priority"; archiveUpload.Cancel(); } }
         }
@@ -1198,7 +1198,7 @@ namespace Zrmm
                         double stamp;
                         if (!Double.TryParse(file.Name.Split('-')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out stamp)) continue;
                         double duration = Double.Parse(Path.GetFileNameWithoutExtension(file.Name).Split('-')[1], CultureInfo.InvariantCulture);
-                        if (now - (track == Audio ? stamp + duration : stamp) >= Settings.Buffer + 30)
+                        if (now - (track == Audio ? stamp + duration : stamp) >= Settings.Buffer + (track == Audio ? 30 : Settings.VideoRetentionSeconds))
                         {
                             if (track == Audio)
                             {
@@ -1217,8 +1217,8 @@ namespace Zrmm
                     track.Pending = pending.Count;
                     track.Oldest = pending.Count == 0 ? 0 : Math.Max(0, (int)(now - Double.Parse(pending[0].Name.Split('-')[0], CultureInfo.InvariantCulture)));
                     ReportQueue(track);
-                    if (track == Audio) SetAudioPriority(pending.Count >= 3 || (holdVideo && pending.Count > 1));
-                    if (track == Video && (holdVideo || archiveUpload != null))
+                    if (track == Audio) SetAudioPriority(ShouldPauseVideo(pending.Count));
+                    if (track == Video && Settings.AudioPriorityEnabled && (holdVideo || archiveUpload != null))
                     {
                         track.Sending = I18n.T("اولویت با صدا");
                         track.State = "priority_audio";
@@ -1329,6 +1329,7 @@ namespace Zrmm
         {
             lock (priorityLock)
             {
+                hold = hold && Settings.AudioPriorityEnabled;
                 if (holdVideo == hold) return;
                 holdVideo = hold;
                 if (hold)
@@ -1339,6 +1340,12 @@ namespace Zrmm
                 }
                 else Log(I18n.T("ارسال تصویر از سر گرفته شد."));
             }
+        }
+
+        internal bool ShouldPauseVideo(int audioQueue)
+        {
+            return Settings.AudioPriorityEnabled && (audioQueue >= Settings.AudioPauseVideoQueue ||
+                holdVideo && audioQueue > Settings.AudioResumeVideoQueue);
         }
 
         private void ResetQuality()
@@ -1393,7 +1400,7 @@ namespace Zrmm
             using (var watchdog = new Timer(_ => {
                 try
                 {
-                    string reason = !audio && ServerNow() - stamp >= Settings.Buffer + 30 ? "live_deadline_exceeded" :
+                    string reason = !audio && ServerNow() - stamp >= Settings.Buffer + Settings.VideoRetentionSeconds ? "live_deadline_exceeded" :
                         (DateTime.UtcNow - new DateTime(Interlocked.Read(ref progressAt), DateTimeKind.Utc)).TotalSeconds >= stallSeconds ?
                         (Interlocked.Read(ref sent) >= file.Length ? "server_ack_timeout" : "upload_stalled") : null;
                     if (reason != null) { Interlocked.CompareExchange(ref interrupted, reason, null); linked.Cancel(); }
@@ -1403,8 +1410,8 @@ namespace Zrmm
             {
                 lock (priorityLock)
                 {
-                    if (track == Video) { videoUpload = linked; if (holdVideo || archiveUpload != null) linked.Cancel(); }
-                    if (archive) { archiveUpload = linked; if (videoUpload != null) { Video.LastFailureCode = "audio_priority"; videoUpload.Cancel(); } }
+                    if (track == Video) { videoUpload = linked; if (Settings.AudioPriorityEnabled && (holdVideo || archiveUpload != null)) linked.Cancel(); }
+                    if (archive) { archiveUpload = linked; if (Settings.AudioPriorityEnabled && videoUpload != null) { Video.LastFailureCode = "audio_priority"; videoUpload.Cancel(); } }
                 }
                 try
                 {
@@ -1417,6 +1424,7 @@ namespace Zrmm
                     {
                         request.Content.Headers.ContentType = new MediaTypeHeaderValue("video/mp2t");
                         request.Headers.Add("X-Track", audio ? "audio" : "video");
+                        if (!audio) request.Headers.Add("X-Video-Retention", Settings.VideoRetentionSeconds.ToString(CultureInfo.InvariantCulture));
                         request.Headers.Add("X-Start", fields[0]); request.Headers.Add("X-Duration", fields[1]);
                         request.Headers.Add("X-Upload-ID", uploadId);
                         if (!audio && fields.Length == 5)

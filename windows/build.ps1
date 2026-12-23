@@ -49,7 +49,7 @@ $translations = Join-Path $PSScriptRoot 'Translations.json'
     (Join-Path $PSScriptRoot 'Updates.cs') (Join-Path $PSScriptRoot 'StudioLogs.cs') (Join-Path $PSScriptRoot 'RemoteCommand.cs') `
     (Join-Path $PSScriptRoot 'StartupDiagnostics.cs') (Join-Path $PSScriptRoot 'I18n.cs') `
     (Join-Path $PSScriptRoot 'Settings.cs') (Join-Path $PSScriptRoot 'ObsControl.cs') (Join-Path $PSScriptRoot 'StudioLayout.cs') `
-    (Join-Path $PSScriptRoot 'StudioSources.cs') $versionFile
+    (Join-Path $PSScriptRoot 'StudioSources.cs') (Join-Path $PSScriptRoot 'StudioUpdates.cs') $versionFile
 if ($LASTEXITCODE -ne 0) { throw 'Windows application build failed' }
 $runtimeConfig = '<?xml version="1.0"?><configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8"/></startup></configuration>'
 [IO.File]::WriteAllText($app + '.config', $runtimeConfig)
@@ -94,6 +94,21 @@ try {
     $env:ZRMM_STUDIO_DATA = Join-Path $build ('adaptive-test-' + [Guid]::NewGuid().ToString('N'))
     & $adaptiveTest
     if ($LASTEXITCODE -ne 0) { throw 'Adaptive quality regression failed; release was not signed' }
+} finally {
+    if ($null -eq $previousTestData) { Remove-Item Env:ZRMM_STUDIO_DATA -ErrorAction SilentlyContinue }
+    else { $env:ZRMM_STUDIO_DATA = $previousTestData }
+}
+$policyTest = Join-Path $build 'test-upload-policy.exe'
+& $csc /nologo /codepage:65001 /target:exe /platform:x64 "/out:$policyTest" "/resource:$translations,Translations.json" `
+    /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:System.Security.dll `
+    (Join-Path $PSScriptRoot 'TestUploadPolicy.cs') (Join-Path $PSScriptRoot 'StudioEngine.cs') `
+    (Join-Path $PSScriptRoot 'Settings.cs') (Join-Path $PSScriptRoot 'I18n.cs') `
+    (Join-Path $PSScriptRoot 'StudioLogs.cs') (Join-Path $PSScriptRoot 'RemoteCommand.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Upload policy regression build failed' }
+try {
+    $env:ZRMM_STUDIO_DATA = Join-Path $build ('policy-test-' + [Guid]::NewGuid().ToString('N'))
+    & $policyTest
+    if ($LASTEXITCODE -ne 0) { throw 'Upload policy regression failed; release was not signed' }
 } finally {
     if ($null -eq $previousTestData) { Remove-Item Env:ZRMM_STUDIO_DATA -ErrorAction SilentlyContinue }
     else { $env:ZRMM_STUDIO_DATA = $previousTestData }

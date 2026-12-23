@@ -140,12 +140,23 @@ namespace Zrmm
             sync = new NumericUpDown {Minimum = -1500, Maximum = 1500, Increment = 10, Value = Math.Max(-1500, Math.Min(1500, settings.AudioDelay))};
             Row(audioFields, I18n.T("تنظیم سینک صدا (ms)"), sync);
             SettingsHelp(audioFields, I18n.T("برای ادامهٔ صدا هنگام خطای OBS، کارت صدا یا میکروفون مستقل را انتخاب کنید. صدای انتخاب‌شده از OBS به دریافت صدای OBS نیاز دارد."));
+            audioPriority = new CheckBox {Text = I18n.T("توقف آپلود تصویر برای اولویت صدا"), Checked = settings.AudioPriorityEnabled, AutoSize = true};
+            pauseVideoQueue = new NumericUpDown {Minimum = 1, Maximum = 10000, Value = Math.Max(1, Math.Min(10000, settings.AudioPauseVideoQueue))};
+            resumeVideoQueue = new NumericUpDown {Minimum = 0, Maximum = 9999, Value = Math.Max(0, Math.Min(9999, settings.AudioResumeVideoQueue))};
+            Row(audioFields, I18n.T("اولویت ارسال صدا"), audioPriority, 45);
+            Row(audioFields, I18n.T("توقف تصویر با این تعداد قطعهٔ صدا"), pauseVideoQueue, 48);
+            Row(audioFields, I18n.T("شروع مجدد تصویر با حداکثر این تعداد"), resumeVideoQueue, 48);
+            audioPriority.CheckedChanged += (s, e) => { pauseVideoQueue.Enabled = resumeVideoQueue.Enabled = audioPriority.Checked; };
+            pauseVideoQueue.Enabled = resumeVideoQueue.Enabled = audioPriority.Checked;
             Row(videoFields, I18n.T("کانال تصویر"), picture);
             encoder = Choice(new[] {"Auto", "libx264"}, "Auto"); encoder.Format += (s, e) => e.Value = EncoderName(Convert.ToString(e.ListItem));
             Row(videoFields, I18n.T("انکودر تصویر"), encoder);
             qualityMode = Choice(new[] {"Auto", "Auto1080", "360p", "480p", "720p", "1080p", "Original"}, settings.VideoQuality);
             qualityMode.Format += (s, e) => e.Value = Convert.ToString(e.ListItem) == "Auto" ? I18n.T("خودکار تا 720p") : Convert.ToString(e.ListItem) == "Auto1080" ? I18n.T("خودکار تا 1080p") : Convert.ToString(e.ListItem) == "Original" ? I18n.T("بدون تغییر") : e.ListItem;
             Row(videoFields, I18n.T("کیفیت تصویر"), qualityMode);
+            videoRetention = new NumericUpDown {Minimum = 0, Maximum = 3600, Value = Math.Max(0, Math.Min(3600, settings.VideoRetentionSeconds))};
+            Row(videoFields, I18n.T("نگهداری تصویر پس از بافر (ثانیه)"), videoRetention, 48);
+            SettingsHelp(videoFields, I18n.T("این زمان به بافر سرور اضافه می‌شود تا مهلت نگهداری تصویر در صف تعیین شود. سرور قطعه‌های مربوط به زمان پخش گذشته را کنار می‌گذارد."));
             SettingsHelp(videoFields, I18n.T("بدون تغییر: حفظ ویدئوی فشردهٔ OBS. فاصلهٔ فریم کلیدی OBS را ۱ ثانیه بگذارید. سایر کیفیت‌ها ثابت‌اند؛ Auto کیفیت را تطبیق می‌دهد."));
             manageReceiver = new CheckBox {Text = I18n.T("مدیریت گیرندهٔ محلی"), Checked = settings.ManageReceiver, AutoSize = true};
             receiverPort = Number(settings.ReceiverPort); obsPath = Input(settings.ObsPath); ingest = Input(settings.IngestUrl);
@@ -181,6 +192,8 @@ namespace Zrmm
             SettingsHelp(updateFields, I18n.T("آدرس خالی: releases/ روی سرور انتخابی. مخزن خصوصی به توکن خواندن Contents نیاز دارد؛ کلید خصوصی امضا در برنامه نیست."));
             settingsActions = new FlowLayoutPanel {Dock = DockStyle.Fill, BackColor = Color.FromArgb(234, 241, 247), Padding = new Padding(10, 13, 10, 4), WrapContents = false};
             save = ButtonOf(I18n.T("ذخیره"), 106, async (s, e) => { if (SaveSettings()) await CheckBuffer(); });
+            updateStatus = LabelOf(I18n.T("بررسی آپدیت در پس‌زمینه…"), 9, false);
+            Row(updateFields, I18n.T("وضعیت آپدیت"), updateStatus, 64);
             update = ButtonOf(I18n.T("بررسی آپدیت"), 132, async (s, e) => await CheckUpdate(true));
             settingsActions.Controls.AddRange(new Control[] {save, update, ButtonOf(I18n.T("تست اتصال و ورودی"), 180, async (s, e) => await TestInputs()),
                 ButtonOf(I18n.T("بازگشت نسخه"), 130, (s, e) => Rollback()), ButtonOf(I18n.T("مرکز کنترل"), 130, (s, e) => Open("control"))});
@@ -223,7 +236,7 @@ namespace Zrmm
             Resize += (s, e) => { if (WindowState == FormWindowState.Minimized) Hide(); };
             KeyDown += (s, e) => { if (e.KeyCode == Keys.F11 || full && e.KeyCode == Keys.Escape) Fullscreen(); };
             Shown += async (s, e) => await Initialize();
-            timer.Tick += async (s, e) => { if (this.activate.WaitOne(0)) RestoreWindow(); PaintStatus(); await PollObs(); await PollRemote(); };
+            timer.Tick += async (s, e) => { if (this.activate.WaitOne(0)) RestoreWindow(); PaintStatus(); await PollObs(); await PollRemote(); await UpdateTick(); };
             I18n.Apply(this); UpdateIngestPreview(); PaintStatus(); timer.Start();
         }
 

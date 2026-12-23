@@ -128,7 +128,7 @@ internal static class Setup
             }
             WaitForStudio();
             Install();
-            if (!args.Contains("--silent")) Process.Start(Path.Combine(Root, App));
+            if (!args.Contains("--silent")) RestartStudio(args);
             return 0;
         }
         catch (Exception error)
@@ -136,9 +136,18 @@ internal static class Setup
             if (unattended)
                 File.AppendAllText(Path.Combine(Path.GetTempPath(), "ZRMM-Studio-Setup.log"), error + Environment.NewLine);
             else MessageBox.Show(error.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
-            if (args.Contains("--update") && File.Exists(Path.Combine(Root, App))) Process.Start(Path.Combine(Root, App));
+            if (args.Contains("--update") && File.Exists(Path.Combine(Root, App))) RestartStudio(args);
             return 1;
         }
+    }
+
+    private static void RestartStudio(string[] args)
+    {
+        string flags = args.Contains("--launch-tray") ? "--tray" : "";
+        if (args.Contains("--no-autostart")) flags += " --no-autostart";
+        Process.Start(new ProcessStartInfo(Path.Combine(Root, App), flags) {
+            UseShellExecute = false, CreateNoWindow = true,
+            WindowStyle = args.Contains("--launch-tray") ? ProcessWindowStyle.Hidden : ProcessWindowStyle.Normal});
     }
 
     private static void WaitForStudio()
