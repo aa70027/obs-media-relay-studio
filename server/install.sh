@@ -17,7 +17,7 @@ test -f "$nginx_site"
 
 backup="$(mktemp -d /var/backups/zrmm-studio-XXXXXXXX)"
 install -d -m 0700 "$backup/live"
-for name in radio.php live.php admin.php control.php radio-control-api.php radio-studio-status.php radio-studio-stream.php studio-control.php studio-admin.php studio-download.php studio-radio-ui.php studio-traffic.php studio-sources.php studio-source-panel.php obs-panel-api.php obs-panel-relay.php obs_websocket.php; do
+for name in radio.php live.php admin.php control.php radio-control-api.php radio-studio-status.php radio-studio-stream.php studio-control.php control-header.php studio-admin.php studio-download.php studio-radio-ui.php studio-traffic.php studio-sources.php studio-source-panel.php obs-panel-api.php obs-panel-relay.php obs_websocket.php snapshot.php camera-current-image.php camera-second-image.php; do
     if [ -f "$site_dir/live/$name" ]; then
         cp -a "$site_dir/live/$name" "$backup/live/$name"
     fi
@@ -31,9 +31,13 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/live"
 cp "$site_dir/live/radio.php" "$site_dir/live/live.php" "$site_dir/live/admin.php" "$site_dir/live/control.php" "$work/live/"
+for name in auth.php config.php finance.php radio-temp.php control-header.php; do
+    if [ -f "$site_dir/live/$name" ]; then cp -a "$site_dir/live/$name" "$backup/live/$name"; cp "$site_dir/live/$name" "$work/live/$name"; fi
+done
 cp "$site_dir/index.html" "$work/index.html"
 python3 "$source_dir/bridge-site.py" "$work"
 python3 "$source_dir/upgrade-site.py" "$work"
+python3 "$source_dir/upgrade1312.py" "$work"
 php -l "$work/live/radio.php"
 php -l "$work/live/admin.php"
 php -l "$work/live/control.php"
@@ -41,6 +45,7 @@ php -l "$work/live/live.php"
 php -l "$source_dir/radio-studio-status.php"
 php -l "$source_dir/radio-studio-stream.php"
 php -l "$source_dir/studio-control.php"
+php -l "$source_dir/control-header.php"
 php -l "$source_dir/studio-admin.php"
 php -l "$source_dir/studio-sources.php"
 php -l "$source_dir/studio-source-panel.php"
@@ -81,10 +86,11 @@ PY
 chown root:www-data "$(dirname "$site_dir")/secure/studio-control.json"
 install -d -m 0755 /opt/zrmm-studio
 install -d -o zrmm-studio -g zrmm-studio -m 0750 /var/lib/zrmm-studio/releases
-install -m 0644 "$source_dir"/{studio.py,timeline.py,transport.py,traffic.py,player.html,player.js,control.html,style.css,site-monitor.js,radio-player.js,radio-player.css,traffic.js,traffic.css} /opt/zrmm-studio/
+install -m 0644 "$source_dir"/{studio.py,client_control.py,client-settings-schema.json,timeline.py,transport.py,traffic.py,player.html,player.js,control.html,style.css,site-monitor.js,radio-player.js,radio-player.css,traffic.js,traffic.css} /opt/zrmm-studio/
 install -m 0644 "$source_dir/zrmm-studio.service" /etc/systemd/system/
 install -m 0644 "$release_dir"/ZRMM-Studio-*-Setup.exe /var/lib/zrmm-studio/releases/
 install -m 0644 "$release_dir/latest.json" /var/lib/zrmm-studio/releases/
+python3 "$source_dir/seed-camera-defaults.py" "$site_dir" /var/lib/zrmm-studio
 systemctl daemon-reload
 systemctl enable zrmm-studio.service
 systemctl restart zrmm-studio.service
@@ -105,7 +111,8 @@ if ! nginx -t; then
     exit 1
 fi
 systemctl reload nginx
-for name in radio.php live.php admin.php control.php; do
+for name in radio.php live.php admin.php control.php auth.php config.php finance.php radio-temp.php control-header.php; do
+    [ -f "$work/live/$name" ] || continue
     chmod --reference="$site_dir/live/$name" "$work/live/$name"
     chown --reference="$site_dir/live/$name" "$work/live/$name"
     cp -p "$work/live/$name" "$site_dir/live/$name.studio-next"
@@ -117,11 +124,30 @@ cp -p "$work/index.html" "$site_dir/index.html.studio-next"
 mv -f "$site_dir/index.html.studio-next" "$site_dir/index.html"
 install -m 0644 "$source_dir/radio-studio-status.php" "$site_dir/live/radio-studio-status.php"
 install -m 0644 "$source_dir/radio-studio-stream.php" "$site_dir/live/radio-studio-stream.php"
+install -m 0644 "$source_dir/control-header.php" "$site_dir/live/control-header.php"
+install -D -m 0644 "$source_dir/control-header.css" "$site_dir/live/assets/css/control-header.css"
+install -D -m 0644 "$source_dir/control-header.js" "$site_dir/live/assets/js/control-header.js"
 install -m 0644 "$source_dir/studio-control.php" "$site_dir/live/studio-control.php"
 for name in studio-admin.php studio-download.php studio-radio-ui.php radio-control-api.php studio-traffic.php studio-sources.php studio-source-panel.php obs-panel-api.php obs-panel-relay.php obs_websocket.php; do
     install -m 0644 "$source_dir/$name" "$site_dir/live/$name"
 done
 install -D -m 0644 "$source_dir/studio-sources.js" "$site_dir/live/assets/js/studio-sources.js"
-printf 'Installed ZRMM Studio. Site backup: %s\n' "$backup"
-
 install -D -m 0644 "$source_dir/obs-panel.js" "$site_dir/live/assets/js/obs-panel.js"
+for name in studio-client-settings.php studio-client-settings-panel.php studio-media-settings.php windows-camera.php; do
+    php -l "$source_dir/$name"
+    install -m 0644 "$source_dir/$name" "$site_dir/live/$name"
+done
+install -m 0644 "$source_dir/windows-snapshot.php" "$site_dir/live/snapshot.php"
+install -m 0644 "$source_dir/windows-camera-current.php" "$site_dir/live/camera-current-image.php"
+install -m 0644 "$source_dir/windows-camera-second.php" "$site_dir/live/camera-second-image.php"
+for name in windows-clients.js windows-snapshot.js; do install -D -m 0644 "$source_dir/$name" "$site_dir/live/assets/js/$name"; done
+install -D -m 0644 "$source_dir/windows-clients.css" "$site_dir/live/assets/css/windows-clients.css"
+python3 "$source_dir/upgrade1312.py" "$site_dir" --retire-to "$backup/retired"
+php "$source_dir/retire1312.php" "$site_dir" "$backup" --allow-empty-tables
+if [ -f /usr/local/bin/zrmm-live-recorder-daemon.sh ]; then
+    cp -a /usr/local/bin/zrmm-live-recorder-daemon.sh "$backup/recorder.sh"
+    python3 "$source_dir/patch-recording-source.py" /usr/local/bin/zrmm-live-recorder-daemon.sh
+    bash -n /usr/local/bin/zrmm-live-recorder-daemon.sh
+    systemctl restart zrmm-live-recorder.service
+fi
+printf 'Installed ZRMM Studio. Site backup: %s\n' "$backup"

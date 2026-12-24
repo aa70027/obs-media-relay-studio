@@ -8,6 +8,27 @@ using System.Web.Script.Serialization;
 
 namespace Zrmm
 {
+    public sealed class CameraDefinition
+    {
+        public string Id = "", Name = "", Url = "", OriginalUrl = "", Username = "", Password = "";
+        public bool Enabled = true;
+        public CameraDefinition Copy() { return (CameraDefinition)MemberwiseClone(); }
+        internal void Validate()
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(Id ?? "", "^[a-f0-9]{32}$") || String.IsNullOrWhiteSpace(Name) || Name.Length > 80 ||
+                new[] {Name, Url, OriginalUrl, Username, Password}.Any(value => value == null || value.Any(Char.IsControl)) ||
+                Url.Length > 2048 || OriginalUrl.Length > 2048 || Username.Length > 1024 || Password.Length > 1024)
+                throw new InvalidOperationException(I18n.T("مشخصات دوربین معتبر نیست."));
+            foreach (string value in new[] {Url, OriginalUrl})
+            {
+                if (value.Length == 0 && value == OriginalUrl && Url.Length != 0) continue;
+                Uri link;
+                if (!Uri.TryCreate(value, UriKind.Absolute, out link) || (link.Scheme != "http" && link.Scheme != "https") || link.UserInfo.Length != 0)
+                    throw new InvalidOperationException(I18n.T("لینک دوربین باید HTTP یا HTTPS باشد؛ نام کاربری و رمز را جدا وارد کنید."));
+            }
+        }
+    }
+
     public sealed class VideoSource
     {
         public string Id = "", Name = "", Kind = "obs", Address = "";
@@ -68,6 +89,10 @@ namespace Zrmm
         public string IngestUrl = "rtmp://127.0.0.1:1935/program";
         public string UpdateSource = "Auto", GithubRepository = "aa70027/obs-media-relay-studio";
         public string GithubToken = "", UpdateServer = "";
+        public bool ManagedByServer, CameraConfigured;
+        public long RemoteRevision;
+        public int CameraIntervalSeconds = 5;
+        public volatile CameraDefinition[] Cameras = new CameraDefinition[0];
         public volatile VideoSourceList VideoSources = new VideoSourceList();
         public static readonly string Folder = Environment.GetEnvironmentVariable("ZRMM_STUDIO_DATA") ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ZRMM Studio");
@@ -90,6 +115,12 @@ namespace Zrmm
                 settings.GithubToken = Unprotect(settings.GithubToken);
                 foreach (var item in settings.VideoSources.Items)
                     if (item.Kind == "network") item.Address = Unprotect(item.Address);
+                foreach (var camera in settings.Cameras)
+                {
+                    camera.Url = Unprotect(camera.Url); camera.OriginalUrl = Unprotect(camera.OriginalUrl);
+                    camera.Username = Unprotect(camera.Username); camera.Password = Unprotect(camera.Password);
+                    camera.Validate();
+                }
                 settings.VideoSources.Validate();
                 return settings;
             }
@@ -98,6 +129,9 @@ namespace Zrmm
 
         public void Validate()
         {
+            if (Cameras == null || Cameras.Length > 16 || Cameras.Any(c => c == null) || Cameras.Select(c => c.Id).Distinct().Count() != Cameras.Length)
+                throw new InvalidOperationException(I18n.T("فهرست دوربین‌ها معتبر نیست."));
+            foreach (var camera in Cameras) camera.Validate();
             if (AudioPauseVideoQueue < 1 || AudioPauseVideoQueue > 10000 || AudioResumeVideoQueue < 0 ||
                 AudioResumeVideoQueue >= AudioPauseVideoQueue || VideoRetentionSeconds < 0 || VideoRetentionSeconds > 3600)
                 throw new InvalidOperationException(I18n.T("آستانهٔ شروع مجدد باید کمتر از آستانهٔ توقف باشد؛ زمان نگهداری بین صفر و ۳۶۰۰ ثانیه است."));
@@ -160,6 +194,12 @@ namespace Zrmm
             copy.VideoSources = new VideoSourceList {Selected = sources.Selected, Items = sources.Items.Select(item => item.Copy()).ToArray()};
             foreach (var item in copy.VideoSources.Items)
                 if (item.Kind == "network") item.Address = Protect(item.Address);
+            copy.Cameras = Cameras.Select(camera => camera.Copy()).ToArray();
+            foreach (var camera in copy.Cameras)
+            {
+                camera.Url = Protect(camera.Url); camera.OriginalUrl = Protect(camera.OriginalUrl);
+                camera.Username = Protect(camera.Username); camera.Password = Protect(camera.Password);
+            }
             copy.Token = Protect(Token); copy.ObsPassword = Protect(ObsPassword); copy.GithubToken = Protect(GithubToken);
             var file = Path.Combine(Folder, "settings.json");
             File.WriteAllText(file + ".new", new JavaScriptSerializer().Serialize(copy));

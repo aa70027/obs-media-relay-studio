@@ -80,6 +80,9 @@ def source_inventory(values):
     return {"sources": sources, "selected": active["id"] if active else "", "kind": active["kind"] if active else None}
 
 
+from client_control import ClientControl, handle as handle_clients
+
+
 class Origin:
     def __init__(self, root, token, ffmpeg, releases, control_token=None, link_secret=None):
         self.root, self.token, self.ffmpeg, self.releases = root, token, ffmpeg, releases
@@ -139,6 +142,7 @@ class Origin:
         self.target_duration = 5
         self.traffic = TrafficMeter(self.db)
         self.write_playlists()
+        self.clients = ClientControl(self)
 
     @contextmanager
     def connection(self):
@@ -771,6 +775,7 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self):
+        if handle_clients(self, 'GET'): return
         origin = self.server.origin
         path = urlsplit(self.path).path
         signed_expiry = None
@@ -892,6 +897,7 @@ class Handler(BaseHTTPRequestHandler):
         self.json(404, {"error": "Not found"})
 
     def do_POST(self):
+        if handle_clients(self, 'POST'): return
         origin = self.server.origin
         path = urlsplit(self.path).path
         began = time.monotonic()

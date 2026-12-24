@@ -193,7 +193,7 @@ namespace Zrmm
 
         private async Task PollRemote()
         {
-            if (!detected || polling || stopInProgress || closing || settings.Token.Length == 0 || (DateTime.UtcNow - lastPoll).TotalSeconds < 4) return;
+            if (!detected || polling || applyingClientSettings || stopInProgress || closing || settings.Token.Length == 0 || (DateTime.UtcNow - lastPoll).TotalSeconds < 4) return;
             polling = true;
             lastPoll = DateTime.UtcNow;
             try
@@ -225,7 +225,7 @@ namespace Zrmm
                 }
                 else if (command.action == "video-source")
                 {
-                    command.ok = SelectVideoSource(command.source_id);
+                    command.ok = SelectVideoSource(command.source_id, true);
                     command.message = command.ok ? I18n.T("سورس تصویر انتخاب شد.") : I18n.T("سورس انتخاب‌شده در دسترس نیست.");
                 }
                 else if (command.action == "start" || command.action == "stop" || command.action == "pause")
@@ -263,6 +263,8 @@ namespace Zrmm
         {
             if (trayOnly) Hide();
             if (await InitializeUpdates()) return;
+            await SyncClientSettings(true);
+            if (closing) return;
             banner.Text = I18n.T("در حال بررسی انکودرها و ورودی‌های صدا…");
             engine.BeginMonitoring();
             try { await Task.Run(() => engine.EnsureObsRunning()); }
@@ -310,6 +312,7 @@ namespace Zrmm
                 banner.Text = I18n.T("برای تغییر تنظیمات ابتدا پخش را متوقف کنید.");
                 return false;
             }
+            if (settings.ManagedByServer) return SaveConnectionOnly();
             var previous = settings.Copy();
             try
             {
@@ -356,6 +359,7 @@ namespace Zrmm
                 banner.Text = I18n.T("تنظیمات ذخیره شد.");
                 engine.Log(I18n.T("تنظیمات ذخیره شد؛ صدا=") + settings.AudioSource + I18n.T("؛ تصویر=") + settings.Video +
                     I18n.T("؛ انکودر=") + settings.Encoder + I18n.T("؛ طول قطعه=") + settings.Seconds);
+                reportClientSettings = true;
                 return true;
             }
             catch (Exception error) { settings.Restore(previous); banner.Text = error.Message; engine.LogException(error, "ui.settings", "settings"); return false; }
@@ -368,7 +372,7 @@ namespace Zrmm
                 if (settings.ObsControl && UsesObs) BeginObsControl(true);
                 return Task.FromResult(true);
             }
-            if (!detected || engine.Busy || stopInProgress || applyInputs && !SaveSettings()) return Task.FromResult(false);
+            if (!detected || engine.Busy || applyingClientSettings || stopInProgress || applyInputs && !SaveSettings()) return Task.FromResult(false);
             stopInProgress = true;
             try
             {
@@ -434,7 +438,7 @@ namespace Zrmm
 
         private void PaintStatus()
         {
-            PaintLogs();
+            PaintLogs(); PaintCameraStatus();
             bool running = engine.Running;
             var causes = new List<string>();
             if (engine.GeneralError != null) causes.Add(engine.GeneralError);
@@ -692,6 +696,8 @@ namespace Zrmm
             timer.Stop();
             if (controlRun != null) { try { controlRun.Cancel(); } catch (ObjectDisposedException) { } }
             obsClient.Dispose();
+            clientSettingsHttp.Dispose();
+            if (cameraPreview != null && cameraPreview.Image != null) { cameraPreview.Image.Dispose(); cameraPreview.Image = null; }
             engine.Shutdown();
             tray.Visible = false;
             tray.Dispose();

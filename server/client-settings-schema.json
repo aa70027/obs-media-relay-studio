@@ -1,0 +1,201 @@
+{
+  "AudioSource": {
+    "label": "ورودی صدا",
+    "type": "string",
+    "default": "OBS",
+    "maxLength": 256
+  },
+  "Encoder": {
+    "label": "انکودر",
+    "type": "select",
+    "default": "Auto",
+    "options": [
+      "Auto",
+      "libx264",
+      "h264_nvenc",
+      "h264_qsv",
+      "h264_amf"
+    ]
+  },
+  "Seconds": {
+    "label": "طول قطعه (ثانیه)",
+    "type": "select",
+    "default": 5,
+    "options": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      8,
+      10,
+      12,
+      15,
+      20,
+      30
+    ]
+  },
+  "AudioDelay": {
+    "label": "سینک صدا (میلی‌ثانیه)",
+    "type": "integer",
+    "default": 0,
+    "min": -1500,
+    "max": 1500
+  },
+  "AudioPauseVideoQueue": {
+    "label": "صف صدا برای توقف تصویر",
+    "type": "integer",
+    "default": 3,
+    "min": 1,
+    "max": 10000
+  },
+  "AudioResumeVideoQueue": {
+    "label": "صف صدا برای شروع مجدد تصویر",
+    "type": "integer",
+    "default": 1,
+    "min": 0,
+    "max": 9999
+  },
+  "VideoRetentionSeconds": {
+    "label": "نگهداری تصویر پس از بافر (ثانیه)",
+    "type": "integer",
+    "default": 30,
+    "min": 0,
+    "max": 3600
+  },
+  "ObsPort": {
+    "label": "پورت WebSocket در کلاینت",
+    "type": "integer",
+    "default": 4455,
+    "min": 1,
+    "max": 65535
+  },
+  "ReceiverPort": {
+    "label": "پورت گیرندهٔ کلاینت",
+    "type": "integer",
+    "default": 1935,
+    "min": 1,
+    "max": 65535
+  },
+  "AudioPriorityEnabled": {
+    "label": "توقف تصویر برای اولویت صدا",
+    "type": "boolean",
+    "default": true
+  },
+  "AutoStart": {
+    "label": "شروع خودکار ضبط",
+    "type": "boolean",
+    "default": false
+  },
+  "Video": {
+    "label": "ارسال تصویر",
+    "type": "boolean",
+    "default": true
+  },
+  "Radio": {
+    "label": "ارسال صدا",
+    "type": "boolean",
+    "default": true
+  },
+  "Notifications": {
+    "label": "اعلان‌ها",
+    "type": "boolean",
+    "default": true
+  },
+  "RunAtLogin": {
+    "label": "اجرا هنگام ورود به ویندوز",
+    "type": "boolean",
+    "default": true
+  },
+  "ObsControl": {
+    "label": "کنترل OBS",
+    "type": "boolean",
+    "default": false
+  },
+  "ManageReceiver": {
+    "label": "گیرندهٔ داخلی RTMP",
+    "type": "boolean",
+    "default": true
+  },
+  "AutoLaunchObs": {
+    "label": "اجرای OBS در پس‌زمینه",
+    "type": "boolean",
+    "default": true
+  },
+  "Language": {
+    "label": "زبان",
+    "type": "select",
+    "default": "fa",
+    "options": [
+      "fa",
+      "en",
+      "ar"
+    ]
+  },
+  "VideoQuality": {
+    "label": "کیفیت تصویر",
+    "type": "select",
+    "default": "Auto",
+    "options": [
+      "Auto",
+      "Auto1080",
+      "360p",
+      "480p",
+      "720p",
+      "1080p",
+      "Original"
+    ]
+  },
+  "ObsExecutable": {
+    "label": "مسیر فایل اجرایی OBS",
+    "type": "string",
+    "default": "",
+    "maxLength": 2048
+  },
+  "ObsHost": {
+    "label": "آدرس OBS در شبکهٔ کلاینت",
+    "type": "string",
+    "default": "127.0.0.1",
+    "maxLength": 2048
+  },
+  "ObsPath": {
+    "label": "مسیر گیرندهٔ RTMP",
+    "type": "string",
+    "default": "program",
+    "maxLength": 2048
+  },
+  "IngestUrl": {
+    "label": "آدرس ورودی مستقل",
+    "type": "string",
+    "default": "rtmp://127.0.0.1:1935/program",
+    "maxLength": 2048
+  },
+  "ObsPassword": {
+    "label": "رمز WebSocket مربوط به OBS",
+    "type": "password",
+    "default": "",
+    "maxLength": 1024
+  },
+  "VideoSources": {
+    "label": "سورس‌های تصویر",
+    "type": "sources",
+    "default": {
+      "Selected": "00000000000000000000000000000001",
+      "Items": [
+        {
+          "Id": "00000000000000000000000000000001",
+          "Name": "OBS",
+          "Kind": "obs",
+          "Address": "",
+          "Enabled": true,
+          "Preview": true
+        }
+      ]
+    }
+  },
+  "Cameras": {
+    "label": "دوربین‌های عکس",
+    "type": "cameras",
+    "default": []
+  }
+}

@@ -1,3 +1,4 @@
+const studioBase = new URL(document.documentElement.dataset.studioBase || './', location.href);
 const video = document.getElementById('video');
 const quality = document.getElementById('quality');
 const message = document.getElementById('message');
@@ -7,12 +8,12 @@ const vlc = document.getElementById('vlc');
 let linkDay = '';
 let linkTimer;
 async function refreshLink() {
-  const response = await fetch('api/playback', {cache:'no-store'});
+  const response = await fetch(new URL('api/playback', studioBase), {cache:'no-store'});
   if (!response.ok) throw new Error('playback');
   const data = await response.json();
   const changed = linkDay && linkDay !== data.day;
   linkDay = data.day;
-  hlsUrl = new URL(data.url, location.href);
+  hlsUrl = new URL(data.url, studioBase);
   vlc.value = hlsUrl.href;
   document.getElementById('linkExpiry').textContent = 'اعتبار پیوند VLC تا پایان امروز به وقت تهران';
   clearTimeout(linkTimer);
@@ -76,7 +77,7 @@ document.getElementById('live').addEventListener('click', () => {
 });
 async function status() {
   try {
-    const response = await fetch('api/status', {cache: 'no-store'});
+    const response = await fetch(new URL('api/status', studioBase), {cache: 'no-store'});
     if (!response.ok) throw new Error('status');
     const data = await response.json();
     if (data.video_enabled === false) {

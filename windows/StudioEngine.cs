@@ -180,6 +180,7 @@ namespace Zrmm
         private int AutomaticCeiling { get { return Settings.VideoQuality == "Auto1080" ? 3 : 2; } }
         public string Encoder { get { return selectedEncoder; } }
         public Settings Settings;
+        internal readonly CameraSnapshots Cameras;
         private readonly Func<string, string> inputArguments;
         public DateTime SessionStarted { get; private set; }
 
@@ -187,6 +188,7 @@ namespace Zrmm
         {
             this.inputArguments = inputArguments;
             Settings = settings;
+            Cameras = new CameraSnapshots(settings);
             string clientFile = Path.Combine(Settings.Folder, "client-id.txt");
             ClientId = File.Exists(clientFile) ? File.ReadAllText(clientFile).Trim() : "";
             if (!Regex.IsMatch(ClientId, "^[a-f0-9]{32}$"))
@@ -197,7 +199,8 @@ namespace Zrmm
             ServicePointManager.DefaultConnectionLimit = Math.Max(8, ServicePointManager.DefaultConnectionLimit);
             Logs = new StudioLogs(Settings.Folder, () => Settings.Token);
             Logs.AdditionalSecrets = () => new[] {Settings.ObsPassword, Settings.GithubToken, Settings.IngestUrl}
-                .Concat(Settings.VideoSources.Items.Where(item => item.Kind == "network").Select(item => item.Address)).ToArray();
+                .Concat(Settings.VideoSources.Items.Where(item => item.Kind == "network").Select(item => item.Address))
+                .Concat(Settings.Cameras.SelectMany(camera => new[] {camera.Url, camera.OriginalUrl, camera.Username, camera.Password})).ToArray();
             Log(I18n.T("برنامه اجرا شد. نسخه ") + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3));
             Task.Run(() => ReportErrors(diagnostics.Token));
         }
@@ -334,6 +337,7 @@ namespace Zrmm
             if (Interlocked.Exchange(ref monitoring, 1) != 0) return;
             Task.Run(() => MonitorPreview(diagnostics.Token));
             Task.Run(() => MonitorSourcePreviews(diagnostics.Token));
+            Task.Run(() => Cameras.Run(diagnostics.Token));
             Task.Run(async () => {
                 string lastError = null;
                 while (!diagnostics.IsCancellationRequested)

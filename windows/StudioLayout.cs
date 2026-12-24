@@ -44,7 +44,7 @@ namespace Zrmm
             shell.Controls.Add(sidebar, 0, 0); shell.SetRowSpan(sidebar, 4);
             var identity = new Label {Text = "ZRMM\nSTUDIO", ForeColor = Color.White, Font = new Font("Segoe UI", 24, FontStyle.Bold),
                 Dock = DockStyle.Top, Height = 108, TextAlign = ContentAlignment.MiddleCenter, RightToLeft = RightToLeft.No};
-            var navigation = new FlowLayoutPanel {Dock = DockStyle.Top, Height = 236, FlowDirection = FlowDirection.TopDown, WrapContents = false};
+            var navigation = new FlowLayoutPanel {Dock = DockStyle.Top, Height = 292, FlowDirection = FlowDirection.TopDown, WrapContents = false};
             sidebar.Controls.Add(navigation); sidebar.Controls.Add(identity);
             var credit = new LinkLabel {Text = "Amir Rahimi\ngithub.com/aa70027\nv" + Assembly.GetExecutingAssembly().GetName().Version.ToString(3),
                 Dock = DockStyle.Bottom, Height = 84, LinkColor = Color.FromArgb(184, 222, 239), ForeColor = Color.White,
@@ -60,13 +60,13 @@ namespace Zrmm
             var options = new TabPage(I18n.T("تنظیمات")) {Padding = new Padding(8), BackColor = Color.White};
             var logPage = new TabPage(I18n.T("گزارش‌ها")) {Padding = new Padding(12), BackColor = Color.White};
             var sourcePage = new TabPage(I18n.T("سورس‌های تصویر")) {Padding = new Padding(12), BackColor = Color.White};
-            tabs.TabPages.AddRange(new[] {home, options, logPage, sourcePage});
-            string[] navTitles = {I18n.T("داشبورد"), I18n.T("تنظیمات"), I18n.T("گزارش‌ها"), I18n.T("سورس‌های تصویر")};
+            tabs.TabPages.AddRange(new[] {home, options, logPage, sourcePage, new TabPage(I18n.T("دوربین‌های عکس")) {Padding = new Padding(12), BackColor = Color.White}});
+            string[] navTitles = {I18n.T("داشبورد"), I18n.T("تنظیمات"), I18n.T("گزارش‌ها"), I18n.T("سورس‌های تصویر"), I18n.T("دوربین‌های عکس")};
             for (int i = 0; i < navTitles.Length; i++)
             {
                 int index = i; var button = NavigationButton(navTitles[i], 156);
                 button.BackColor = i == 0 ? Color.FromArgb(43, 101, 125) : navy;
-                button.Click += (s, e) => { tabs.SelectedIndex = index; logRevision = -1; foreach (Button item in navigation.Controls) item.BackColor = item == button ? Color.FromArgb(43, 101, 125) : navy; };
+                button.Click += (s, e) => { if (index == 1 && settings.ManagedByServer) { CanEditManagedSettings(); settingsTabs.SelectedIndex = 0; } tabs.SelectedIndex = index; logRevision = -1; foreach (Button item in navigation.Controls) item.BackColor = item == button ? Color.FromArgb(43, 101, 125) : navy; };
                 navigation.Controls.Add(button);
             }
             tabs.SelectedIndexChanged += (s, e) => { for (int i = 0; i < navigation.Controls.Count; i++) navigation.Controls[i].BackColor = i == tabs.SelectedIndex ? Color.FromArgb(43, 101, 125) : navy; PaintStatus(); };
@@ -235,8 +235,9 @@ namespace Zrmm
             tray.DoubleClick += (s, e) => RestoreWindow();
             Resize += (s, e) => { if (WindowState == FormWindowState.Minimized) Hide(); };
             KeyDown += (s, e) => { if (e.KeyCode == Keys.F11 || full && e.KeyCode == Keys.Escape) Fullscreen(); };
+            BuildCameraPage(tabs.TabPages[4]); UpdateManagedControls();
             Shown += async (s, e) => await Initialize();
-            timer.Tick += async (s, e) => { if (this.activate.WaitOne(0)) RestoreWindow(); PaintStatus(); await PollObs(); await PollRemote(); await UpdateTick(); };
+            timer.Tick += async (s, e) => { if (this.activate.WaitOne(0)) RestoreWindow(); PaintStatus(); await PollObs(); await PollRemote(); await SyncClientSettings(); await UpdateTick(); };
             I18n.Apply(this); UpdateIngestPreview(); PaintStatus(); timer.Start();
         }
 

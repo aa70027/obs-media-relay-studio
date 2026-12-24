@@ -109,15 +109,17 @@ namespace Zrmm
             sourceCards.ResumeLayout();
         }
 
-        private bool SelectVideoSource(string id)
+        private bool SelectVideoSource(string id, bool remote = false)
         {
+            if (!remote && !CanEditManagedSettings()) return false;
             var sources = settings.VideoSources;
             if (!sources.Items.Any(item => item.Id == id && item.Enabled)) return false;
-            return id == sources.Selected || SaveVideoSources(sources.Items, id);
+            return id == sources.Selected || SaveVideoSources(sources.Items, id, remote);
         }
 
-        private bool SaveVideoSources(VideoSource[] items, string selected)
+        private bool SaveVideoSources(VideoSource[] items, string selected, bool remote = false)
         {
+            if (!remote && !CanEditManagedSettings()) return false;
             var active = items.FirstOrDefault(item => item.Id == selected && item.Enabled) ?? items.FirstOrDefault(item => item.Enabled);
             var next = new VideoSourceList {Items = items, Selected = active == null ? "" : active.Id};
             bool usedObs = UsesObs;
@@ -126,7 +128,7 @@ namespace Zrmm
                 next.Validate();
                 if (active == null && settings.Video && engine.Running)
                     throw new InvalidOperationException(I18n.T("در زمان ارسال تصویر، دست‌کم یک سورس باید فعال بماند."));
-                settings.SaveSources(next);
+                settings.SaveSources(next); reportClientSettings = true;
             }
             catch (Exception error)
             {
@@ -152,6 +154,7 @@ namespace Zrmm
 
         private void EditSource(VideoSource existing)
         {
+            if (!CanEditManagedSettings()) return;
             var item = existing == null ? new VideoSource {Id = Guid.NewGuid().ToString("N"), Kind = "network"} : existing.Copy();
             using (var editor = new Form {Text = I18n.T("سورس تصویر"), ClientSize = new Size(585, 320), StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog, MinimizeBox = false, MaximizeBox = false})

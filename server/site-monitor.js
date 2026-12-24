@@ -38,7 +38,7 @@
       buttons.forEach((button,i)=>{button.setAttribute('aria-selected',String(i===index));button.tabIndex=i===index?0:-1;frames[i].hidden=i!==index;});
       if(index===1 && !trafficFrame.getAttribute('src')) trafficFrame.src='/live/studio-traffic.php';
       trafficFrame.contentWindow?.postMessage({type:'studio-traffic-active',active:index===1},location.origin);
-      try{sessionStorage.setItem('zrmm-monitor-chart',String(index));}catch{}
+      try{sessionStorage.setItem('zrmm-monitor-chart-v2',String(index));}catch{}
     }
     tabs.addEventListener('keydown',event=>{
       if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
@@ -49,7 +49,7 @@
     trafficFrame.addEventListener('load',()=>trafficFrame.contentWindow?.postMessage(
       {type:'studio-traffic-active',active:!trafficFrame.hidden},location.origin));
     chartSide.prepend(tabs);chartSide.append(trafficFrame);
-    let selected=0;try{selected=sessionStorage.getItem('zrmm-monitor-chart')==='1'?1:0;}catch{}
+    let selected=1;try{selected=sessionStorage.getItem('zrmm-monitor-chart-v2')==='0'?0:1;}catch{}
     select(selected);
   }
   if (location.pathname.endsWith('/control.php') && !mount) return;

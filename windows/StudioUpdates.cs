@@ -66,7 +66,7 @@ namespace Zrmm
         private bool CanInstallUpdate(bool startup)
         {
             return !closing && !engine.Busy && !engine.Running && !engine.Paused && !stopInProgress &&
-                !polling && !controllingObs && (startup || detected && updateInstallAllowed);
+                !polling && !syncingClientSettings && !applyingClientSettings && !controllingObs && (startup || detected && updateInstallAllowed);
         }
 
         private async Task<bool> TryApplyPreparedUpdate(bool startup = false)
