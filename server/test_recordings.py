@@ -1,0 +1,98 @@
+"""Archive lifecycle, permission and real media tests; no production state is used."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+from types import SimpleNamespace
+import unittest
+from recordings import Recordings, DEFAULTS
+
+MAIN = {'id': 1, 'name': 'Main', 'role': 'admin_main'}
+USER = {'id': 2, 'name': 'Viewer', 'role': 'user'}
+SUB = {'id': 3, 'name': 'Sub', 'role': 'admin_sub'}
+
+class ArchiveTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.ffmpeg = shutil.which('ffmpeg')
+        self.origin = SimpleNamespace(root=self.root, ffmpeg=self.ffmpeg, buffer=lambda:120)
+        self.archive = Recordings(self.origin)
+        self.raw = self.root/'input.ts'; self.raw.write_bytes(b'fixture')
+
+    def tearDown(self): self.tmp.cleanup()
+    def options(self, **kw): self.archive.configure(dict(DEFAULTS, **kw), MAIN)
+    def send(self, stamp, duration=5):
+        for track in ('video','audio'): self.archive.receive(track, stamp, duration, self.raw)
+    def rows(self): return self.archive.list(MAIN)['items']
+    def act(self, action, key, **kw): return self.archive.action(dict(action=action, id=key, actor=MAIN, **kw))
+    def close(self):
+        with self.archive.connection() as db: db.execute("UPDATE recordings SET state='ready'")
+
+    def test_sessions_limit_gap_and_disabled(self):
+        self.options(max_minutes=1)
+        for stamp in range(1000,1120,5): self.send(stamp)
+        rows=self.rows(); self.assertEqual(len(rows),2)
+        self.assertEqual(sorted(r['ended']-r['started'] for r in rows),[60,60])
+        self.send(1200); self.assertEqual(len(self.rows()),3)
+        self.options(enabled=False); self.send(1400); self.assertEqual(len(self.rows()),3)
+
+    def test_retention_pins_visibility_and_roles(self):
+        self.options(show_users=True, keep_recent=5, user_recent=3)
+        for stamp in range(1000,1800,100): self.send(stamp); self.close()
+        pinned=self.rows()[-1]['id']; self.act('pin',pinned,declared_by='Declared',declared_at=1700000000)
+        self.archive.prune(); self.assertEqual(len(self.rows()),6)
+        item=next(r for r in self.rows() if r['id']==pinned)
+        self.assertEqual(item['finalizer_id'],1); self.assertEqual(item['declared_by'],'Declared')
+        self.assertEqual(len(self.archive.list(USER)['items']),4)
+        self.act('visibility', pinned, visible=False)
+        self.assertEqual(len(self.archive.list(USER)['items']),3)
+        with self.assertRaises(PermissionError): self.archive.action(dict(action='unpin',id=pinned,actor=USER))
+        with self.assertRaises(PermissionError): self.archive.configure(dict(DEFAULTS),SUB)
+        self.options(show_subadmins=False)
+        with self.assertRaises(PermissionError): self.archive.list(SUB)
+        self.act('unpin',pinned); self.archive.prune(); self.assertEqual(len(self.rows()),5)
+
+    def test_restart_recovery_and_source_isolation(self):
+        self.send(1000); key=self.rows()[0]['id']
+        self.options(source='legacy'); self.send(1010)
+        self.assertEqual(len(self.rows()),1)
+        self.archive.receive('audio',2000,5,self.raw,source='legacy')
+        self.assertEqual(len(self.rows()),2)
+        with self.archive.connection() as db: db.execute("UPDATE recordings SET state='processing' WHERE id=?",(key,))
+        restarted=Recordings(self.origin)
+        self.assertEqual(next(r for r in restarted.list(MAIN)['items'] if r['id']==key)['state'],'waiting')
+
+    def test_active_counts_toward_retention_and_cannot_forge_actor(self):
+        self.options(keep_recent=2,user_recent=1)
+        for stamp in (1000,1100,1200): self.send(stamp); self.close()
+        self.send(1300)
+        self.archive.prune(); self.assertEqual(len(self.rows()),2)
+        self.assertEqual(self.rows()[0]['state'],'recording')
+        with self.assertRaises(PermissionError): self.archive.action({'action':'list','actor':{'id':1,'name':'Fake','role':'root'}})
+        with self.assertRaises(ValueError): self.act('pin','../../etc/passwd')
+
+    @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg required')
+    def test_real_muxed_and_raw_outputs(self):
+        subprocess.run([self.ffmpeg,'-v','error','-y','-f','lavfi','-i','color=c=blue:s=320x180:r=25','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-threads','1','-c:a','aac','-f','mpegts',str(self.raw)],check=True)
+        for raw_mode, stamp in ((False,1000),(True,2000)):
+            self.send(stamp,2); key=self.rows()[0]['id']
+            if not raw_mode: self.archive.published(stamp,2,self.raw)
+            with self.archive.connection() as db:
+                db.execute("UPDATE recordings SET state='processing' WHERE id=?",(key,))
+                row=dict(db.execute('SELECT * FROM recordings WHERE id=?',(key,)).fetchone())
+            row['_raw']=raw_mode; self.archive.convert(row)
+            item=next(r for r in self.rows() if r['id']==key)
+            self.assertEqual(item['state'],'ready',item.get('error'))
+            probe=str(Path(self.ffmpeg).with_name('ffprobe'))
+            for kind,expected in (('video',{'audio','video'}),('audio',{'audio'})):
+                path=self.archive.media_path(key,kind)
+                output=json.loads(subprocess.check_output([probe,'-v','error','-show_streams','-show_format','-of','json',str(path)]))
+                self.assertEqual({s['codec_type'] for s in output['streams']},expected)
+                self.assertTrue(1.8<float(output['format']['duration'])<2.5)
+                self.assertGreater(self.act('resolve',key,kind=kind)['bytes'],100)
+            self.assertFalse((self.archive.raw/key).exists())
+
+if __name__=='__main__': unittest.main()

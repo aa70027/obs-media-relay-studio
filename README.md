@@ -218,3 +218,7 @@ The Windows app and installer now support فارسی / English / العربية,
 نسخهٔ ۱.۲.۰ شامل هر ده مورد آپدیت درخواستی است. راهنمای اتصال OBS، انتخاب زبان، آپدیت مخزن خصوصی و تفاوت کیفیت ثابت، Auto و «بدون تغییر» در [راهنمای نسخه](docs/WINDOWS-1.2.0.md) آمده است. نصب‌کننده و latest.json امضاشده در بخش Releases منتشر می‌شوند.
 
 يدعم الإصدار 1.2.0 اللغات الثلاث وتحديثات GitHub والخادم والتحكم بـ OBS عبر WebSocket وأوامر الويب وخياري 1080p و«بدون تغيير». راجع [دليل الإصدار](docs/WINDOWS-1.2.0.md).
+
+## Server automatic recording archive
+
+Configure continuous-session recording, protected finalized files, role visibility and separate MP4/M4A playback and downloads. See [Recording archive](docs/RECORDING-ARCHIVE.md) for installation, defaults and verification. Existing Windows clients need no update.

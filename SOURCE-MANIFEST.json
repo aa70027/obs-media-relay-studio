@@ -26,8 +26,8 @@
   },
   {
     "path": "README.md",
-    "bytes": 22099,
-    "sha256": "47dd3d5849d649a3365485d159cf98bd48d347952cc350958abb2cbaa75b14a7"
+    "bytes": 22184,
+    "sha256": "b03343a90024cebf904484b7e4106000386fcfe587f34e2a26b233a3456aa4b2"
   },
   {
     "path": "WINDOWS-UPDATE-PLAN.md",
@@ -38,6 +38,11 @@
     "path": "docs/ORIGINAL-ZRMM-README.fa.md",
     "bytes": 16800,
     "sha256": "c55f23d40883882b593fd2ae2c7e237f2000218481ce0a90f5c69876631d142a"
+  },
+  {
+    "path": "docs/RECORDING-ARCHIVE.md",
+    "bytes": 4000,
+    "sha256": "9727e378c488c352631cb84bc67d4c34598bbf5bea9a626de9bd03d902715030"
   },
   {
     "path": "docs/WINDOWS-1.2.0.md",
@@ -105,9 +110,19 @@
     "sha256": "490fb5f62d3fa0510d807cad53f44d8789d4e6b1c2eca9e845b839f1c7ee14bd"
   },
   {
+    "path": "server/install-recordings.sh",
+    "bytes": 3804,
+    "sha256": "6fe6b31505da659516ed5b14ebbe7e11019097f84a728ea81527a357fd5e4254"
+  },
+  {
     "path": "server/install.sh",
-    "bytes": 5529,
-    "sha256": "e77e0deda27ed275b177c82fbdc70fd3e3d298fb223547f1f3d1b3361b337cca"
+    "bytes": 8771,
+    "sha256": "cc07002248beba7638eb82bc5f953ccac776704d9cc01aae1a2c1bddc3b4872d"
+  },
+  {
+    "path": "server/nginx-recordings.conf",
+    "bytes": 204,
+    "sha256": "2423115d5e6546e89748c00c876dd57d299f9b461fa24daa2331609ef9be0f98"
   },
   {
     "path": "server/nginx-zrmm-pwa.conf",
@@ -190,6 +205,46 @@
     "sha256": "0e12cc8c1e5e63fa09b4a36a27c99f02a5f7c9d6a76bcb2d342aa29594f6a73c"
   },
   {
+    "path": "server/recordings-api.php",
+    "bytes": 1931,
+    "sha256": "82afad425eb7343f4e188daf899a76004730f977507fa881926b7e055db0d1dd"
+  },
+  {
+    "path": "server/recordings-lib.php",
+    "bytes": 2767,
+    "sha256": "7bc3a34cbce18a7e64e93aa7df44700e5e2b039118be9777a6d6a12b4d12ec88"
+  },
+  {
+    "path": "server/recordings-media.php",
+    "bytes": 1253,
+    "sha256": "363d24aede37037f34a575f84a96770eef2b6a18787e47f7551dcb40d3e994bd"
+  },
+  {
+    "path": "server/recordings-settings.php",
+    "bytes": 2545,
+    "sha256": "5e1bf7bace225301af87040c413962648363e0722e50ea33860482f9a0efafdb"
+  },
+  {
+    "path": "server/recordings.css",
+    "bytes": 1271,
+    "sha256": "8a7b65b41987aeca0e02299f55028c5f749e998b8dd365d6961bd2657ad7686d"
+  },
+  {
+    "path": "server/recordings.js",
+    "bytes": 10496,
+    "sha256": "9dcd0bc16eeb49e63086714335a8eed6fa477214e79bebcf01f199ad4d77fab3"
+  },
+  {
+    "path": "server/recordings.php",
+    "bytes": 2840,
+    "sha256": "6ba29361cce08f05195d1325cac75bc4e8061c5374e57fe50560e84a4b059215"
+  },
+  {
+    "path": "server/recordings.py",
+    "bytes": 26673,
+    "sha256": "fae906f203e718bc419e2ecb4c170a9ba744799e69c7acd264da46b63a1959b3"
+  },
+  {
     "path": "server/site-monitor.js",
     "bytes": 5652,
     "sha256": "478ba86bf7431e02e6b72b95597545d7cb4ab5be6ab59f2fff246440c05971ea"
@@ -221,8 +276,8 @@
   },
   {
     "path": "server/studio.py",
-    "bytes": 51481,
-    "sha256": "729d99c2884480792135a043f7ee75d3f4cc0d60ea7e5a0e023eb75d04c16a77"
+    "bytes": 66167,
+    "sha256": "063c3da62beb5999eaf8e39d9c21f6791f7815c672d3c3f94693f49e85980eb0"
   },
   {
     "path": "server/style.css",
@@ -263,6 +318,11 @@
     "path": "server/test_pwa_client.js",
     "bytes": 5462,
     "sha256": "f6b67f5ef1928322b1237d1464983117542ebf29abcef79381756ca9b2ca20a0"
+  },
+  {
+    "path": "server/test_recordings.py",
+    "bytes": 5772,
+    "sha256": "da299bd49a03da2bb828ac028de261761934108bd910b7f34430d726def331b3"
   },
   {
     "path": "server/test_reliable_upload.py",
@@ -308,6 +368,16 @@
     "path": "server/transport.py",
     "bytes": 1141,
     "sha256": "5fbe70d1d57f390a2f9b2db3cb7a0e8edb6ffd8a6b5cd24398261c5596381fd6"
+  },
+  {
+    "path": "server/upgrade-recordings-origin.py",
+    "bytes": 2376,
+    "sha256": "1c9a15502dafc990f980b10624adec0553742a019db54eb52054d01058808f60"
+  },
+  {
+    "path": "server/upgrade-recordings.py",
+    "bytes": 1691,
+    "sha256": "7f250ec4364468a13db1ac04da5ff7de31ac6df51946d46b007b6b0d2a81b680"
   },
   {
     "path": "server/upgrade-site.py",

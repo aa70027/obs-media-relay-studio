@@ -80,6 +80,7 @@ def source_inventory(values):
     return {"sources": sources, "selected": active["id"] if active else "", "kind": active["kind"] if active else None}
 
 
+from recordings import Recordings, handle as handle_recordings
 from client_control import ClientControl, handle as handle_clients
 
 
@@ -143,6 +144,7 @@ class Origin:
         self.traffic = TrafficMeter(self.db)
         self.write_playlists()
         self.clients = ClientControl(self)
+        self.recordings = Recordings(self)
 
     @contextmanager
     def connection(self):
@@ -291,6 +293,10 @@ class Origin:
             if timing == 2:
                 db.execute("INSERT OR REPLACE INTO settings VALUES ('timeline_target',?)", (json.dumps(target),))
         self.traffic.segment(track, len(content), duration)
+        try: self.recordings.receive(track, stamp, duration, self.spool / filename)
+        except Exception as error:
+            self.recordings.last_error = str(error)[-500:]
+            self.issue('recording-receipt', 'Automatic recording storage failed; live upload remains accepted', error=error)
         return {"accepted": True}
 
     def write_playlists(self):
@@ -658,6 +664,10 @@ class Origin:
             db.execute("INSERT INTO published(seq,stamp,duration,video,discontinuity,transport) VALUES (?,?,?,?,?,2)",
                        (seq, stamp, duration, "live" if "video" in inputs else "frozen", int(not continuous)))
         self.write_playlists()
+        try: self.recordings.published(stamp, duration, self.media / f"1080-{stamp}.ts")
+        except Exception as error:
+            self.recordings.last_error = str(error)[-500:]
+            self.issue('recording-media', 'Recording media could not be retained', error=error)
 
     def maintain(self):
         last_cleanup = 0
@@ -897,6 +907,7 @@ class Handler(BaseHTTPRequestHandler):
         self.json(404, {"error": "Not found"})
 
     def do_POST(self):
+        if handle_recordings(self): return
         if handle_clients(self, 'POST'): return
         origin = self.server.origin
         path = urlsplit(self.path).path
@@ -1060,6 +1071,7 @@ def main():
         server.origin = origin
         threading.Thread(target=origin.maintain, daemon=True).start()
         threading.Thread(target=origin.traffic.maintain, daemon=True).start()
+        threading.Thread(target=origin.recordings.maintain, daemon=True).start()
         server.serve_forever()
 
 

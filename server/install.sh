@@ -86,7 +86,12 @@ PY
 chown root:www-data "$(dirname "$site_dir")/secure/studio-control.json"
 install -d -m 0755 /opt/zrmm-studio
 install -d -o zrmm-studio -g zrmm-studio -m 0750 /var/lib/zrmm-studio/releases
-install -m 0644 "$source_dir"/{studio.py,client_control.py,client-settings-schema.json,timeline.py,transport.py,traffic.py,player.html,player.js,control.html,style.css,site-monitor.js,radio-player.js,radio-player.css,traffic.js,traffic.css} /opt/zrmm-studio/
+install -m 0644 "$source_dir"/{studio.py,recordings.py,client_control.py,client-settings-schema.json,timeline.py,transport.py,traffic.py,player.html,player.js,control.html,style.css,site-monitor.js,radio-player.js,radio-player.css,traffic.js,traffic.css} /opt/zrmm-studio/
+install -d -m 0750 -o zrmm-studio -g www-data /var/lib/zrmm-recordings
+install -d -m 2750 -o zrmm-studio -g www-data /var/lib/zrmm-recordings/media
+install -d -m 0700 -o zrmm-studio -g zrmm-studio /var/lib/zrmm-recordings/raw
+install -d -m 0755 /etc/systemd/system/zrmm-studio.service.d
+printf '[Service]\nEnvironment=ZRMM_RECORDINGS_ROOT=/var/lib/zrmm-recordings\nReadWritePaths=/var/lib/zrmm-recordings\n' > /etc/systemd/system/zrmm-studio.service.d/recordings.conf
 install -m 0644 "$source_dir/zrmm-studio.service" /etc/systemd/system/
 install -m 0644 "$release_dir"/ZRMM-Studio-*-Setup.exe /var/lib/zrmm-studio/releases/
 install -m 0644 "$release_dir/latest.json" /var/lib/zrmm-studio/releases/
@@ -150,4 +155,5 @@ if [ -f /usr/local/bin/zrmm-live-recorder-daemon.sh ]; then
     bash -n /usr/local/bin/zrmm-live-recorder-daemon.sh
     systemctl restart zrmm-live-recorder.service
 fi
+bash "$source_dir/install-recordings.sh"
 printf 'Installed ZRMM Studio. Site backup: %s\n' "$backup"
