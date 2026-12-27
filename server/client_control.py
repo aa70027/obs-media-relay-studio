@@ -112,6 +112,7 @@ class ClientControl:
         self.origin = origin
         self.condition = threading.Condition()
         self.pending, self.images = {}, {}
+        self.preview_pending, self.preview_images = {}, {}
         seed = origin.root / 'camera-defaults.json'
         if seed.exists() and origin.get('camera_defaults', None) is None:
             try:
@@ -169,10 +170,16 @@ class ClientControl:
     def agent(self, values):
         key = identifier(values.get('client_id'))
         cameras = camera_list(values.get('cameras', []))
+        preview_key = text(values.get('input_preview_key', ''), 64)
+        if preview_key and not re.fullmatch(r'[a-f0-9]{64}', preview_key): raise ValueError('Invalid input preview key')
         with self.condition:
             clients = self.registry()
             item = clients.get(key, {})
+            if item.get('input_preview_key') != preview_key:
+                self.preview_images = {k: v for k, v in self.preview_images.items() if k[0] != key}
+                self.preview_pending = {k: v for k, v in self.preview_pending.items() if v['client'] != key}
             item.update({'version': text(values.get('version', ''), 32), 'seen': int(time.time()), 'cameras': cameras,
+                         'input_preview_key': preview_key, 'input_preview_supported': values.get('input_preview_supported') is True,
                          'applied_revision': int(values.get('applied_revision', 0)), 'error': text(values.get('error', ''), 1000)})
             if values.get('settings') is not None:
                 item['settings'] = validate_settings(values['settings'])
@@ -183,13 +190,17 @@ class ClientControl:
             if len(clients) > 64:
                 clients = dict(sorted(clients.items(), key=lambda pair: pair[1]['seen'], reverse=True)[:64])
             self.origin.set('windows_clients', clients)
+            self.condition.notify_all()
             now = time.time()
             self.pending = {request: data for request, data in self.pending.items() if now - data['created'] < 15}
+            self.preview_pending = {r: d for r, d in self.preview_pending.items() if now - d['created'] < 15}
+            preview_requests = [{'id': r, 'source_key': d['source']} for r, d in self.preview_pending.items() if d['client'] == key]
             requests = [{'id': request, 'camera_id': data['camera']} for request, data in self.pending.items() if data['client'] == key]
             policy = copy.deepcopy(self.policy())
             if policy['mode'] != 'server' or policy['revision'] == item['applied_revision']:
                 policy['settings'] = None
             return {'policy': policy, 'read_request': item.get('read_request'), 'camera_requests': requests,
+                    'input_preview_requests': preview_requests,
                     'camera_defaults': None if values.get('camera_initialized') else self.origin.get('camera_defaults', []),
                     'camera_interval_seconds': self.interval()}
 
@@ -259,15 +270,57 @@ class ClientControl:
             self.condition.notify_all()
         return {'ok': True}
 
+    def input_preview(self):
+        inventory = self.inventory()
+        client = inventory['client_id']
+        item = self.registry().get(client, {})
+        source = item.get('input_preview_key')
+        if not inventory['connected'] or not item.get('input_preview_supported') or not source: return None
+        key = (client, source)
+        with self.condition:
+            if self.registry().get(client, {}).get('input_preview_key') != source: return None
+            cached = self.preview_images.get(key)
+            if cached and time.time() - cached['received'] < 5: return cached['data']
+            request = next((r for r, d in self.preview_pending.items() if (d['client'], d['source']) == key and time.time() - d['created'] < 12), None)
+            if request is None:
+                if len(self.preview_pending) >= 64: return None
+                request = uuid.uuid4().hex
+                self.preview_pending[request] = {'client': client, 'source': source, 'created': time.time()}
+            deadline = time.monotonic() + 6
+            while time.monotonic() < deadline:
+                self.condition.wait(deadline - time.monotonic())
+                if self.registry().get(client, {}).get('input_preview_key') != source: return None
+                cached = self.preview_images.get(key)
+                if cached and time.time() - cached['received'] < 5: return cached['data']
+        return None
+
+    def upload_preview(self, values):
+        request, client = identifier(values.get('id')), identifier(values.get('client_id'))
+        source = text(values.get('source_key'), 64, True)
+        data = base64.b64decode(values.get('image', ''), validate=True)
+        if not 100 <= len(data) <= IMAGE_LIMIT or not data.startswith(b'\xff\xd8') or not data.endswith(b'\xff\xd9'):
+            raise ValueError('JPEG preview must be at most 30 KiB')
+        with self.condition:
+            pending = self.preview_pending.get(request)
+            if not pending or pending['client'] != client or pending['source'] != source or time.time() - pending['created'] > 15:
+                raise ValueError('Input preview was not requested or expired')
+            if self.registry().get(client, {}).get('input_preview_key') != source: raise ValueError('Preview source changed')
+            if not 0 <= float(values.get('age_seconds', 1000)) <= 30: raise ValueError('Input preview is stale')
+            self.preview_images[(client, source)] = {'data': data, 'received': time.time()}
+            if len(self.preview_images) > 64: self.preview_images.pop(min(self.preview_images, key=lambda k:self.preview_images[k]['received']))
+            self.preview_pending.pop(request)
+            self.condition.notify_all()
+        return {'ok': True}
+
 
 def handle(handler, method):
     path = urlsplit(handler.path).path
-    get_routes = ('/api/client-admin', '/api/cameras', '/api/camera-image', '/api/camera-original')
-    post_routes = ('/api/client-admin', '/api/client-agent', '/api/camera-upload')
+    get_routes = ('/api/client-admin', '/api/cameras', '/api/camera-image', '/api/camera-original', '/api/input-preview-image')
+    post_routes = ('/api/client-admin', '/api/client-agent', '/api/camera-upload', '/api/input-preview-upload')
     if path not in (get_routes if method == 'GET' else post_routes):
         return False
     origin = handler.server.origin
-    admin = path not in ('/api/client-agent', '/api/camera-upload')
+    admin = path not in ('/api/client-agent', '/api/camera-upload', '/api/input-preview-upload')
     token = origin.control_token if admin else origin.token
     if not hmac.compare_digest(handler.headers.get('Authorization', '').encode(), ('Bearer ' + token).encode()):
         handler.json(401, {'error': 'Authentication required'})
@@ -284,11 +337,16 @@ def handle(handler, method):
             values = json.loads(raw)
             if not isinstance(values, dict):
                 raise ValueError('Expected object')
-            result = control.configure(values) if admin else control.agent(values) if path == '/api/client-agent' else control.upload(values)
+            result = control.configure(values) if admin else control.agent(values) if path == '/api/client-agent' else control.upload_preview(values) if path == '/api/input-preview-upload' else control.upload(values)
         elif path == '/api/client-admin':
             result = control.admin()
         elif path == '/api/cameras':
             result = control.inventory()
+        elif path == '/api/input-preview-image':
+            data = control.input_preview()
+            if data is None: handler.json(503, {'error': 'Input preview unavailable; update Windows client and enable live preview for the selected source'})
+            else: handler.response(200, data, 'image/jpeg', 'private,no-store')
+            return True
         else:
             camera = parse_qs(urlsplit(handler.path).query).get('id', [''])[0]
             identifier(camera)

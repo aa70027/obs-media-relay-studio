@@ -89,12 +89,16 @@ def test(client):
                     time.sleep(2)
                     assert camera_gets, 'Windows should prepare local frames even without viewers'
                     assert not origin.clients.images, 'Prepared images must not be uploaded without a viewer request'
+                    assert not origin.clients.preview_images, 'Input previews must not be uploaded without a viewer request'
                     deadline = time.monotonic() + 7
                     while camera_gets.count('/fixture.jpg') < 2 and time.monotonic() < deadline:
                         time.sleep(.1)
                     assert camera_gets.count('/fixture.jpg') >= 2, 'A slow camera must not delay healthy-camera preparation'
                     jpeg = api('api/camera-image?id=' + ready['camera_id'], binary=True)
                     assert jpeg.startswith(b'\xff\xd8') and jpeg.endswith(b'\xff\xd9') and len(jpeg) <= 30720
+                    preview = api('api/input-preview-image', binary=True)
+                    assert preview.startswith(b'\xff\xd8') and preview.endswith(b'\xff\xd9') and len(preview) <= 30720 and preview != jpeg
+                    (data_folder / 'preview-received.jpg').write_bytes(preview)
                     admin = api('api/client-admin')
                     settings = admin['clients'][key]['settings']
                     settings['AudioPauseVideoQueue'] = 7

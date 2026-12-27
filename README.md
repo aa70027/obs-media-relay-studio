@@ -226,3 +226,7 @@ Configure continuous-session recording, protected finalized files, role visibili
 ## Windows 1.3.13: second-camera and history fixes
 
 Camera snapshots now include the same-origin Referer required by the second camera. Native-PDO history phrase filtering uses distinct bound parameters. See [1.3.13 notes](docs/WINDOWS-1.3.13.md).
+
+## Windows 1.3.14: requested main-input preview
+
+The General device picture follows the Windows home-page input preview. Low-volume JPEGs are uploaded only for authenticated viewer requests. Photo cameras remain independent. See [1.3.14 notes](docs/WINDOWS-1.3.14.md).

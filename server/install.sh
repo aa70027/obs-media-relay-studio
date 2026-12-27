@@ -157,4 +157,5 @@ if [ -f /usr/local/bin/zrmm-live-recorder-daemon.sh ]; then
 fi
 bash "$source_dir/install-recordings.sh"
 bash "$source_dir/install1313.sh"
+bash "$source_dir/install1314.sh"
 printf 'Installed ZRMM Studio. Site backup: %s\n' "$backup"

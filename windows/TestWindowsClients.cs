@@ -56,7 +56,7 @@ internal static class TestWindowsClients
                 AudioSource = "Fixture", Video = true, Radio = false, ManageReceiver = false, AutoLaunchObs = false, RunAtLogin = false,
                 ObsControl = false, VideoQuality = "360p", Cameras = new[] {camera}, CameraConfigured = true, CameraIntervalSeconds = 2,
                 VideoSources = new VideoSourceList {Selected = new string('3', 32), Items = new[] {
-                    new VideoSource {Id = new string('3', 32), Name = "Video fixture", Kind = "network", Address = "rtsp://127.0.0.1/fixture", Preview = false}}}};
+                    new VideoSource {Id = new string('3', 32), Name = "Video fixture", Kind = "network", Address = "rtsp://127.0.0.1/fixture", Preview = true}}}};
             var slow = camera.Copy(); slow.Id = new string('4', 32); slow.Name = "Slow camera fixture"; slow.Url = args[2] + "slow.jpg";
             settings.Cameras = new[] {camera, slow};
             settings.Save();
@@ -81,6 +81,19 @@ internal static class TestWindowsClients
                 ((System.Windows.Forms.Timer)Get(window, "timer")).Stop();
                 typeof(StudioForm).GetField("detected", Private).SetValue(window, true);
                 var engine = (Engine)Get(window, "engine"); settings = engine.Settings;
+                string inputPreviewFile = engine.SourcePreviewFile(settings.VideoSources.Active);
+                Directory.CreateDirectory(Path.GetDirectoryName(inputPreviewFile));
+                using (var picture = new Bitmap(640, 360)) {
+                    using (var graphics = Graphics.FromImage(picture)) graphics.Clear(Color.Red);
+                    picture.Save(inputPreviewFile, ImageFormat.Jpeg);
+                }
+                string originalPreviewKey = (string)Call(window, "InputPreviewKey");
+                settings.VideoSources.Active.Preview = false;
+                Check((string)Call(window, "InputPreviewKey") == "", "disabled source preview is unavailable to the website");
+                settings.VideoSources.Active.Preview = true;
+                settings.VideoSources.Active.Address += "-edited";
+                Check((string)Call(window, "InputPreviewKey") != originalPreviewKey, "editing a source changes the remote preview identity");
+                settings.VideoSources.Active.Address = "rtsp://127.0.0.1/fixture";
                 typeof(Engine).GetField("inputArguments", Private).SetValue(engine, new Func<string, string>(track =>
                     "-re -loop 1 -framerate 10 -i " + Engine.Quote(args[3])));
                 var snapshots = Task.Run(() => engine.Cameras.Run(cameraRun.Token));
@@ -91,12 +104,21 @@ internal static class TestWindowsClients
                 Wait((Task)Call(window, "SyncClientSettings", true));
                 Check((long)Get(window, "failedClientRevision") == -1, "client-managed mode clears a previously failed server policy");
                 File.WriteAllText(Path.Combine(Settings.Folder, "ready.json"), new JavaScriptSerializer().Serialize(new {client_id = engine.ClientId, camera_id = camera.Id}));
-                bool started = false, activeApplied = false, localChecked = false, localReleased = false;
+                bool started = false, activeApplied = false, localChecked = false, localReleased = false, previewChecked = false;
                 long firstRevision = 0; DateTime firstSession = DateTime.MinValue;
                 var deadline = DateTime.UtcNow.AddSeconds(75);
                 while (DateTime.UtcNow < deadline && !File.Exists(Path.Combine(Settings.Folder, "stop")))
                 {
+                    File.SetLastWriteTimeUtc(inputPreviewFile, DateTime.UtcNow);
                     Wait((Task)Call(window, "SyncClientSettings", false));
+                    string receivedPreview = Path.Combine(Settings.Folder, "preview-received.jpg");
+                    if (!previewChecked && File.Exists(receivedPreview)) {
+                        using (var sent = new Bitmap(receivedPreview)) {
+                            var pixel = sent.GetPixel(sent.Width / 2, sent.Height / 2);
+                            Check(pixel.R > 200 && pixel.G < 70 && pixel.B < 70, "website image matches the main input preview pixels, independently of photo cameras");
+                        }
+                        previewChecked = true;
+                    }
                     if (settings.ManagedByServer && !localChecked)
                     {
                         Check(!((TabControl)Get(window, "settingsTabs")).TabPages[1].Enabled && !((ComboBox)Get(window, "duration")).Enabled,
@@ -130,7 +152,7 @@ internal static class TestWindowsClients
                     }
                     Application.DoEvents(); Thread.Sleep(40);
                 }
-                Check(localChecked && activeApplied && localReleased, "server-managed and client-managed lifecycle completed");
+                Check(localChecked && activeApplied && localReleased && previewChecked, "server-managed and client-managed lifecycle completed with input preview relay");
                 Wait(engine.Stop(false)); cameraRun.Cancel(); Wait(snapshots); Call(window, "Exit");
             }
             return 0;

@@ -106,6 +106,38 @@ def test():
                     assert [future.result() for future in images] == [jpeg, jpeg]
                 assert request('/api/camera-image?id=' + camera['Id'], binary=True) == jpeg
                 assert not request('/api/client-agent', pulse, token='test-agent')['camera_requests']
+                rejected('/api/input-preview-image', code=503)
+                pulse.update(input_preview_supported=True, input_preview_key='a' * 64)
+                assert request('/api/client-agent', pulse, token='test-agent')['input_preview_requests'] == []
+                assert not origin.clients.preview_images and not origin.clients.preview_pending
+                preview_upload = {'id': '6' * 32, 'client_id': client, 'source_key': 'a' * 64, 'age_seconds': 1,
+                                  'image': base64.b64encode(jpeg).decode()}
+                rejected('/api/input-preview-upload', preview_upload, token='test-agent')
+                rejected('/api/input-preview-image', token='test-agent', code=401)
+                with ThreadPoolExecutor(2) as pool:
+                    previews = [pool.submit(request, '/api/input-preview-image', None, 'test-admin', True) for _ in range(2)]
+                    for _ in range(30):
+                        reply = request('/api/client-agent', pulse, token='test-agent')
+                        if reply['input_preview_requests']: break
+                        time.sleep(.05)
+                    assert len(reply['input_preview_requests']) == 1
+                    preview_upload['id'] = reply['input_preview_requests'][0]['id']
+                    rejected('/api/input-preview-upload', dict(preview_upload, client_id='4' * 32), token='test-agent')
+                    rejected('/api/input-preview-upload', dict(preview_upload, source_key='b' * 64), token='test-agent')
+                    rejected('/api/input-preview-upload', dict(preview_upload, age_seconds=31), token='test-agent')
+                    rejected('/api/input-preview-upload', dict(preview_upload, image=base64.b64encode(b'\xff\xd8' + b'0' * 30720 + b'\xff\xd9').decode()), token='test-agent')
+                    request('/api/input-preview-upload', preview_upload, token='test-agent')
+                    assert [f.result() for f in previews] == [jpeg, jpeg]
+                assert request('/api/input-preview-image', binary=True) == jpeg
+                assert request('/api/client-agent', pulse, token='test-agent')['input_preview_requests'] == []
+                pulse['input_preview_key'] = 'b' * 64
+                request('/api/client-agent', pulse, token='test-agent')
+                assert not origin.clients.preview_images
+                rejected('/api/input-preview-upload', preview_upload, token='test-agent')
+                pulse['input_preview_key'] = ''
+                request('/api/client-agent', pulse, token='test-agent')
+                rejected('/api/input-preview-image', code=503)
+                print('PASS: isolated demand-only input preview, coalescing, authorization, size/freshness/source binding and cache invalidation')
                 pulse['cameras'] = []
                 request('/api/client-agent', pulse, token='test-agent')
                 rejected('/api/camera-image?id=' + camera['Id'], code=503)

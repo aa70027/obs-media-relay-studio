@@ -44,11 +44,13 @@ namespace Zrmm
     {
         public string id { get; set; }
         public string camera_id { get; set; }
+        public string source_key { get; set; }
     }
     internal sealed class AgentReply
     {
         public WindowsPolicy policy { get; set; }
         public SnapshotRequest[] camera_requests { get; set; }
+        public SnapshotRequest[] input_preview_requests { get; set; }
         public string read_request { get; set; }
         public int camera_interval_seconds { get; set; }
         public CameraDefinition[] camera_defaults { get; set; }
@@ -60,6 +62,37 @@ namespace Zrmm
         private DateTime lastClientSettingsPoll;
         private string readClientSettingsRequest, clientPolicyError = "";
         private long failedClientRevision = -1;
+        private readonly string inputPreviewSession = Guid.NewGuid().ToString("N");
+
+        private string InputPreviewKey()
+        {
+            var source = settings.VideoSources.Active;
+            if (source == null || !source.Enabled || !source.Preview) return "";
+            string value = inputPreviewSession + "\n" + source.Id + "\n" + source.Kind + "\n" + source.Address + "\n" +
+                engine.SourcePreviewFile(source) + "\n" + settings.IngestUrl + "\n" + settings.ObsHost + "\n" + settings.ObsPath + "\n" + settings.ReceiverPort;
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-", "").ToLowerInvariant();
+        }
+
+        private async Task SendRequestedInputPreview(SnapshotRequest request)
+        {
+            string key = InputPreviewKey();
+            if (String.IsNullOrEmpty(key) || key != request.source_key || closing) return;
+            var source = settings.VideoSources.Active;
+            if (!PaintFrame(preview, source, ref previewStamp) || preview.Image == null) return;
+            DateTime captured = File.GetLastWriteTimeUtc(engine.SourcePreviewFile(source));
+            byte[] jpeg;
+            using (var copy = new System.Drawing.Bitmap(preview.Image))
+                jpeg = await Task.Run(() => {
+                    using (var image = new MemoryStream()) {
+                        copy.Save(image, System.Drawing.Imaging.ImageFormat.Png); image.Position = 0;
+                        return CameraSnapshots.Compress(image);
+                    }
+                });
+            if (closing || InputPreviewKey() != key || (DateTime.UtcNow - captured).TotalSeconds > 30) return;
+            await AgentRequest("api/input-preview-upload", new {id = request.id, client_id = engine.ClientId, source_key = key,
+                age_seconds = Math.Max(0, (DateTime.UtcNow - captured).TotalSeconds), image = Convert.ToBase64String(jpeg)});
+        }
 
         private async Task<string> AgentRequest(string route, object value)
         {
@@ -85,6 +118,7 @@ namespace Zrmm
                 var response = await AgentRequest("api/client-agent", new {
                     client_id = engine.ClientId, version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3),
                     cameras = settings.Cameras, applied_revision = startup ? -1 : settings.RemoteRevision, error = clientPolicyError,
+                    input_preview_supported = true, input_preview_key = InputPreviewKey(),
                     settings = reportClientSettings || readClientSettingsRequest != null ? ClientSettings.Export(settings) : null,
                     read_request = readClientSettingsRequest, camera_initialized = settings.CameraConfigured});
                 if (closing) return;
@@ -113,6 +147,11 @@ namespace Zrmm
                 }
                 if (changed) settings.Save();
                 UpdateManagedControls();
+                if (reply.input_preview_requests != null)
+                    foreach (var request in reply.input_preview_requests.Take(16)) {
+                        await SendRequestedInputPreview(request);
+                        if (closing) return;
+                    }
                 if (reply.camera_requests != null)
                     foreach (var request in reply.camera_requests.Take(16))
                     {
