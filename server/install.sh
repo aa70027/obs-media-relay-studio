@@ -156,4 +156,5 @@ if [ -f /usr/local/bin/zrmm-live-recorder-daemon.sh ]; then
     systemctl restart zrmm-live-recorder.service
 fi
 bash "$source_dir/install-recordings.sh"
+bash "$source_dir/install1313.sh"
 printf 'Installed ZRMM Studio. Site backup: %s\n' "$backup"

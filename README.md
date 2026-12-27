@@ -222,3 +222,7 @@ The Windows app and installer now support فارسی / English / العربية,
 ## Server automatic recording archive
 
 Configure continuous-session recording, protected finalized files, role visibility and separate MP4/M4A playback and downloads. See [Recording archive](docs/RECORDING-ARCHIVE.md) for installation, defaults and verification. Existing Windows clients need no update.
+
+## Windows 1.3.13: second-camera and history fixes
+
+Camera snapshots now include the same-origin Referer required by the second camera. Native-PDO history phrase filtering uses distinct bound parameters. See [1.3.13 notes](docs/WINDOWS-1.3.13.md).

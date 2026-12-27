@@ -26,8 +26,8 @@
   },
   {
     "path": "README.md",
-    "bytes": 22184,
-    "sha256": "b03343a90024cebf904484b7e4106000386fcfe587f34e2a26b233a3456aa4b2"
+    "bytes": 22433,
+    "sha256": "6f4025cde173983d30c7f27bfbabf7abaf27cd48bf14b08920ded46d8543bd33"
   },
   {
     "path": "WINDOWS-UPDATE-PLAN.md",
@@ -63,6 +63,11 @@
     "path": "docs/WINDOWS-1.3.1.md",
     "bytes": 11800,
     "sha256": "e2208e71bb493b8576db85a45ed11243895848f9973b54fbe543c44381d576d2"
+  },
+  {
+    "path": "docs/WINDOWS-1.3.13.md",
+    "bytes": 2869,
+    "sha256": "7074a9b33ad1b044dacfdb62bc37c4cbecc0d67d99b9b57c145a5d1a1f774e2a"
   },
   {
     "path": "docs/WINDOWS-1.3.2.md",
@@ -116,8 +121,13 @@
   },
   {
     "path": "server/install.sh",
-    "bytes": 8771,
-    "sha256": "cc07002248beba7638eb82bc5f953ccac776704d9cc01aae1a2c1bddc3b4872d"
+    "bytes": 8805,
+    "sha256": "23ac2515b8b73ef56966cfcc66ee379b49cbeaa1bd3fd34cf3d43b511a7d54e1"
+  },
+  {
+    "path": "server/install1313.sh",
+    "bytes": 1232,
+    "sha256": "7029f650999807e9cd3017f51bed6e4103af9f217385a2db4a6b163820992394"
   },
   {
     "path": "server/nginx-recordings.conf",
@@ -300,6 +310,11 @@
     "sha256": "f68cce60e8d2f15573057a01ed364488d2e1efbf9851034fb19a522fbd6850b9"
   },
   {
+    "path": "server/test_history_search.php",
+    "bytes": 2268,
+    "sha256": "744d3abe4a03e2fed023fb4dc72b11c6e7d427dcf3fa2a10c05d13fdd18e2c26"
+  },
+  {
     "path": "server/test_origin.py",
     "bytes": 6766,
     "sha256": "26867dde42f48dd65c7f96657b8bc2685374894b40b051332a8cc239219d7e26"
@@ -345,6 +360,11 @@
     "sha256": "74d10e7fa622edad4b53e61fdbe408d8f7d841a3a249f88889c693422fbf9a33"
   },
   {
+    "path": "server/test_windows_clients.py",
+    "bytes": 7260,
+    "sha256": "5684cb6f764639a53b5b2acfcd725006da836be7a2f152d2e620424b9b15c26b"
+  },
+  {
     "path": "server/timeline.py",
     "bytes": 4667,
     "sha256": "8b5effe0d8768b27a3499a0bb046d58126bd08090ea269bce8acc099842b747a"
@@ -383,6 +403,21 @@
     "path": "server/upgrade-site.py",
     "bytes": 1664,
     "sha256": "939e78a7ccdc93fb0022529eddacf2396597405edab1c15e0172b6856e20a3a5"
+  },
+  {
+    "path": "server/upgrade1313.py",
+    "bytes": 1201,
+    "sha256": "f9e3e19f0e00910fa28e9eee64691ecfb8a1e3afcd46058ef998873f11452ea2"
+  },
+  {
+    "path": "server/windows-camera-second.php",
+    "bytes": 95,
+    "sha256": "cdac3c3fd01a246583751e8fe663f190304c1aaae7c8f1a99adf236eea2e646e"
+  },
+  {
+    "path": "server/windows-camera.php",
+    "bytes": 3821,
+    "sha256": "3a1f6880a9e2feb8b421254fb0d2069e58eb467d5266e5e35b3dab704e9309d2"
   },
   {
     "path": "server/zrmm-push.service",
@@ -428,6 +463,11 @@
     "path": "site/sw.js",
     "bytes": 2291,
     "sha256": "ef00ca8f333ec48c180bf07f434b521ba1a34e43dbfca8c4597c7d604c92134a"
+  },
+  {
+    "path": "windows/CameraSnapshots.cs",
+    "bytes": 12289,
+    "sha256": "03ede71abf360230c33d91e43159093d2cc13947839e7b56b8fb70755a245557"
   },
   {
     "path": "windows/I18n.cs",

@@ -28,6 +28,11 @@ def test(client):
                 pass
 
             def do_GET(self):
+                if self.headers.get('Referer') != f'http://127.0.0.1:{self.server.server_port}/index.html?lang=en':
+                    self.send_response(403)
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
                 expected = 'Basic ' + base64.b64encode(b'fixture-user:fixture-camera-secret').decode()
                 if self.headers.get('Authorization') != expected:
                     self.send_response(401)

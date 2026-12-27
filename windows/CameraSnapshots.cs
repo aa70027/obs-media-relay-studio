@@ -78,27 +78,32 @@ namespace Zrmm
                 using (var handler = new HttpClientHandler {AllowAutoRedirect = false,
                     Credentials = camera.Username.Length == 0 ? null : new NetworkCredential(camera.Username, camera.Password)})
                 using (var client = new HttpClient(handler) {Timeout = TimeSpan.FromSeconds(8)})
-                using (var response = await client.GetAsync(camera.Url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
+                using (var request = new HttpRequestMessage(HttpMethod.Get, camera.Url))
                 {
-                    response.EnsureSuccessStatusCode();
-                    using (var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                    using (var output = new MemoryStream())
+                    // Some cameras reject the snapshot before authentication unless it has a same-origin referrer.
+                    request.Headers.Referrer = new Uri(new Uri(camera.Url).GetLeftPart(UriPartial.Authority) + "/index.html?lang=en");
+                    using (var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false))
                     {
-                        byte[] bytes = new byte[16384]; int count;
-                        while ((count = await input.ReadAsync(bytes, 0, bytes.Length, token).ConfigureAwait(false)) > 0)
+                        response.EnsureSuccessStatusCode();
+                        using (var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                        using (var output = new MemoryStream())
                         {
-                            if (output.Length + count > 8 * 1024 * 1024) throw new InvalidDataException(I18n.T("فایل تصویر دوربین بیش از حد بزرگ است."));
-                            output.Write(bytes, 0, count);
-                        }
-                        output.Position = 0;
-                        byte[] compressed;
-                        await retrievals.WaitAsync(token).ConfigureAwait(false);
-                        try { compressed = await Task.Run(() => Compress(output)).ConfigureAwait(false); }
-                        finally { retrievals.Release(); }
-                        if (settings.Cameras.Contains(camera) && camera.Enabled)
-                        {
-                            frames[camera.Id] = new CameraFrame(compressed, camera);
-                            string ignored; errors.TryRemove(camera.Id, out ignored);
+                            byte[] bytes = new byte[16384]; int count;
+                            while ((count = await input.ReadAsync(bytes, 0, bytes.Length, token).ConfigureAwait(false)) > 0)
+                            {
+                                if (output.Length + count > 8 * 1024 * 1024) throw new InvalidDataException(I18n.T("فایل تصویر دوربین بیش از حد بزرگ است."));
+                                output.Write(bytes, 0, count);
+                            }
+                            output.Position = 0;
+                            byte[] compressed;
+                            await retrievals.WaitAsync(token).ConfigureAwait(false);
+                            try { compressed = await Task.Run(() => Compress(output)).ConfigureAwait(false); }
+                            finally { retrievals.Release(); }
+                            if (settings.Cameras.Contains(camera) && camera.Enabled)
+                            {
+                                frames[camera.Id] = new CameraFrame(compressed, camera);
+                                string ignored; errors.TryRemove(camera.Id, out ignored);
+                            }
                         }
                     }
                 }

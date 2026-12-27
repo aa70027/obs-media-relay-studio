@@ -24,10 +24,12 @@ try {
         $parts = parse_url($url);
         if (!is_array($parts) || !in_array($parts['scheme'] ?? '', ['http', 'https'], true) || empty($parts['host']) || isset($parts['user']) || isset($parts['pass']))
             throw new RuntimeException('Invalid camera URL');
+        $cameraReferer = $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . '/index.html?lang=en';
         $curl = curl_init($url); $body = '';
         curl_setopt_array($curl, [CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_TIMEOUT => 12, CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS, CURLOPT_HTTPAUTH => CURLAUTH_ANY,
             CURLOPT_USERPWD => (string)($camera['Username'] ?? '') . ':' . (string)($camera['Password'] ?? ''),
+            CURLOPT_REFERER => $cameraReferer,
             CURLOPT_HTTPHEADER => ['Accept: image/jpeg,image/png', 'Cache-Control: no-cache'],
             CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int {
                 if (strlen($body) + strlen($chunk) > 8 * 1024 * 1024) return 0;
