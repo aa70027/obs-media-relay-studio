@@ -20,7 +20,7 @@ try {
 ?>
 <section class="card" id="pushNotificationSettings" style="margin-bottom:16px">
   <h2>فعال سازی نوتیفکشن</h2>
-  <p class="hint">اطلاع‌رسانی شروع پخش زنده به مرورگر و PWA کاربرانی که مجوز داده‌اند.</p>
+  <p class="hint">اطلاع‌رسانی شروع پخش سامانهٔ جدید به مرورگر و PWA کاربرانی که مجوز داده‌اند؛ اعلان پس از آماده‌شدن پخش ارسال می‌شود.</p>
   <?php if ($pushMessage !== ''): ?><div role="status" style="color:#10b981;margin-bottom:12px"><?= h($pushMessage) ?></div><?php endif; ?>
   <?php if ($pushError !== ''): ?><div role="alert" style="color:#ef4444;margin-bottom:12px"><?= h($pushError) ?></div><?php endif; ?>
   <?php if ($pushConfig !== null): ?>

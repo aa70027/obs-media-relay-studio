@@ -74,6 +74,45 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaises(PermissionError): self.archive.action({'action':'list','actor':{'id':1,'name':'Fake','role':'root'}})
         with self.assertRaises(ValueError): self.act('pin','../../etc/passwd')
 
+    def test_folders_tags_permissions_and_detaching(self):
+        self.options(show_users=True)
+        self.send(1000);self.close();first=self.rows()[0]['id']
+        folder=self.archive.action({'action':'folder_create','name':'Meetings','actor':MAIN})['id']
+        self.act('organize',first,folder_id=folder,tags=['Public','PUBLIC'],title='Meeting one')
+        item=self.rows()[0];self.assertEqual(item['folder_id'],folder);self.assertEqual(len(item['tags']),1)
+        self.send(2000);self.close();second=self.rows()[0]['id']
+        hidden=self.archive.action({'action':'folder_create','name':'Private','actor':MAIN})['id']
+        self.act('organize',second,folder_id=hidden,tags=['Private tag']);self.act('visibility',second,visible=False)
+        visible=self.archive.list(USER)
+        self.assertEqual([f['name'] for f in visible['folders']],['Meetings'])
+        self.assertEqual([t['name'] for t in visible['tags']],['Public'])
+        with self.assertRaises(PermissionError): self.archive.action({'action':'folder_create','name':'No','actor':USER})
+        self.archive.action({'action':'folder_rename','id':folder,'name':'Renamed','actor':MAIN})
+        self.archive.action({'action':'folder_delete','id':folder,'actor':MAIN})
+        self.assertIsNone(next(r for r in self.rows() if r['id']==first)['folder_id'])
+        self.assertEqual(len(self.rows()),2)
+        tag=next(r for r in self.rows() if r['id']==first)['tags'][0]['id']
+        self.archive.action({'action':'tag_delete','id':tag,'actor':MAIN})
+        self.assertEqual(next(r for r in self.rows() if r['id']==first)['tags'],[])
+        with self.assertRaises(ValueError):self.act('organize',first,tags=['x']*13)
+        with self.assertRaises(ValueError):self.act('organize',first,folder_id='../../bad',tags=[])
+
+    def test_manual_delete_finalized_media_and_active_protection(self):
+        self.send(1000);key=self.rows()[0]['id']
+        with self.assertRaises(ValueError):self.act('delete',key)
+        self.close();self.act('pin',key)
+        for kind in ('video','audio'):self.archive.media_path(key,kind).write_bytes(b'archive fixture')
+        self.act('organize',key,tags=['To remove'])
+        self.act('delete',key)
+        self.assertEqual(self.rows(),[])
+        self.assertTrue(self.raw.exists(),'Live input must not be deleted')
+        self.assertFalse((self.archive.raw/key).exists())
+        self.assertFalse(self.archive.media_path(key,'video').exists())
+        self.assertFalse(self.archive.media_path(key,'audio').exists())
+        with self.archive.connection() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM recording_tags').fetchone()[0],0)
+            self.assertTrue(db.execute("SELECT 1 FROM audit WHERE action='delete' AND actor_id=1").fetchone())
+
     @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg required')
     def test_real_muxed_and_raw_outputs(self):
         subprocess.run([self.ffmpeg,'-v','error','-y','-f','lavfi','-i','color=c=blue:s=320x180:r=25','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-threads','1','-c:a','aac','-f','mpegts',str(self.raw)],check=True)

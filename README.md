@@ -230,3 +230,7 @@ Camera snapshots now include the same-origin Referer required by the second came
 ## Windows 1.3.14: requested main-input preview
 
 The General device picture follows the Windows home-page input preview. Low-volume JPEGs are uploaded only for authenticated viewer requests. Photo cameras remain independent. See [1.3.14 notes](docs/WINDOWS-1.3.14.md).
+
+## Archive library and modern live notifications
+
+Compact icon-based archive table, protected finalization and explicit deletion, folders and tag pages; independent Radar quality switches; expanded user-event history filters; modern Windows playout start notifications. See [deployment and verification notes](docs/ARCHIVE-LIBRARY-UPDATE.md).

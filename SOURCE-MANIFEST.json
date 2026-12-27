@@ -26,13 +26,18 @@
   },
   {
     "path": "README.md",
-    "bytes": 22703,
-    "sha256": "33d2cd361dd1f41449c9f5becb7f8fbe7b9aef15541674befab2e432a609e47a"
+    "bytes": 23047,
+    "sha256": "138b9194bf103994824ed20c426e6d42711dc2266e49b40f896794df4ca89e84"
   },
   {
     "path": "WINDOWS-UPDATE-PLAN.md",
     "bytes": 15105,
     "sha256": "7900579bf71b187c755d099b0b43222c21441c0a56a964a461192076f761c855"
+  },
+  {
+    "path": "docs/ARCHIVE-LIBRARY-UPDATE.md",
+    "bytes": 4098,
+    "sha256": "8cd4ab11a367b165b758fe71469f9645b671d5f37f73c79e331fdc20c945e918"
   },
   {
     "path": "docs/ORIGINAL-ZRMM-README.fa.md",
@@ -125,9 +130,19 @@
     "sha256": "490fb5f62d3fa0510d807cad53f44d8789d4e6b1c2eca9e845b839f1c7ee14bd"
   },
   {
+    "path": "server/history-filters.php",
+    "bytes": 2685,
+    "sha256": "7812f244b6c34cc5e4a8bb9dc99e58ab4bd6518b85db4d698c22e08c86519b4c"
+  },
+  {
     "path": "server/input-preview.php",
     "bytes": 852,
     "sha256": "39178b36f6e30fa91b19888806e39d2ba017f21ecad69b4bcc32973c9ef49819"
+  },
+  {
+    "path": "server/install-archive-ui.sh",
+    "bytes": 2993,
+    "sha256": "2ebffa7108748bc8670da6155baa21b476b4741c5966f3aefa78ebba829b4fc5"
   },
   {
     "path": "server/install-recordings.sh",
@@ -136,8 +151,8 @@
   },
   {
     "path": "server/install.sh",
-    "bytes": 8839,
-    "sha256": "9fc44b01231a4613ffe362cb06dc177d14abc08f9db983a0ce07a23496f02efa"
+    "bytes": 8880,
+    "sha256": "4f0f642af089816ba2e3d17dffe4a9e2df0a20fcab389a72ff77f2ca8c2b7fce"
   },
   {
     "path": "server/install1313.sh",
@@ -201,13 +216,13 @@
   },
   {
     "path": "server/push-settings.php",
-    "bytes": 3190,
-    "sha256": "74a98ee2dc112a6130bf0878cd934819eb563cfdc94a60086172784b0fda8af3"
+    "bytes": 3280,
+    "sha256": "c0f8cb4c8fa6faed2cf063a686c3342a26e6109bb72fa07551ad48ec74f5c68e"
   },
   {
     "path": "server/push_service.py",
-    "bytes": 18147,
-    "sha256": "8377641c62af20f1eafa5c25de23028faedfa3362138d04f4d05d8dc263754b0"
+    "bytes": 19805,
+    "sha256": "6ef869f291e87d7f9c440cc24dfa58abf0dd343f33059a60d8dbdf481574ba4a"
   },
   {
     "path": "server/radio-control-api.php",
@@ -236,8 +251,8 @@
   },
   {
     "path": "server/recordings-api.php",
-    "bytes": 1931,
-    "sha256": "82afad425eb7343f4e188daf899a76004730f977507fa881926b7e055db0d1dd"
+    "bytes": 3112,
+    "sha256": "ae51844eebbf0dbc0318a55c30c8b717dbd38fcf4f2322ae1cc2d8aab19c8d12"
   },
   {
     "path": "server/recordings-lib.php",
@@ -256,28 +271,33 @@
   },
   {
     "path": "server/recordings.css",
-    "bytes": 1271,
-    "sha256": "8a7b65b41987aeca0e02299f55028c5f749e998b8dd365d6961bd2657ad7686d"
+    "bytes": 11758,
+    "sha256": "402c307fd94e091bbf8be7b87918277cc1196c2a597b1597da6ae9311dfd207a"
   },
   {
     "path": "server/recordings.js",
-    "bytes": 10496,
-    "sha256": "9dcd0bc16eeb49e63086714335a8eed6fa477214e79bebcf01f199ad4d77fab3"
+    "bytes": 21071,
+    "sha256": "1c5190926baa57b7442c4d94113a82a13e79e54a62dfd1fdb29ee3da9ca5ff98"
   },
   {
     "path": "server/recordings.php",
-    "bytes": 2840,
-    "sha256": "6ba29361cce08f05195d1325cac75bc4e8061c5374e57fe50560e84a4b059215"
+    "bytes": 6487,
+    "sha256": "be6e8ae1b4914ac8df55db497859955cc6d222119864d5fed86b9867bf497936"
   },
   {
     "path": "server/recordings.py",
-    "bytes": 26673,
-    "sha256": "fae906f203e718bc419e2ecb4c170a9ba744799e69c7acd264da46b63a1959b3"
+    "bytes": 32616,
+    "sha256": "5a3b2a44f75aa0f438f135f16f2d255f55c9ffb4e4e0ec1cb6f022b20e4888d1"
   },
   {
     "path": "server/site-monitor.js",
-    "bytes": 5652,
-    "sha256": "478ba86bf7431e02e6b72b95597545d7cb4ab5be6ab59f2fff246440c05971ea"
+    "bytes": 5933,
+    "sha256": "4e1c22f242b2e8bbedf9ec39b96cf6d99fa279660b048705e3fb68c16730889d"
+  },
+  {
+    "path": "server/status-cards.js",
+    "bytes": 4506,
+    "sha256": "b498d0ef2381ad66b9e328833f952594f87d7b056af28d0624caaeb408eb1a34"
   },
   {
     "path": "server/studio-admin.php",
@@ -335,6 +355,11 @@
     "sha256": "f68cce60e8d2f15573057a01ed364488d2e1efbf9851034fb19a522fbd6850b9"
   },
   {
+    "path": "server/test_history_events.php",
+    "bytes": 1938,
+    "sha256": "e39d09100fed48507a21268fb35f6e9847291f2da1633947580f078880971be6"
+  },
+  {
     "path": "server/test_history_search.php",
     "bytes": 2268,
     "sha256": "744d3abe4a03e2fed023fb4dc72b11c6e7d427dcf3fa2a10c05d13fdd18e2c26"
@@ -346,8 +371,8 @@
   },
   {
     "path": "server/test_push.py",
-    "bytes": 5759,
-    "sha256": "40367ea557598f989e161bd9758f4b748008dee34fb1827725fe925c585bbc5d"
+    "bytes": 7035,
+    "sha256": "69511f5606b55971a1a89e00c8dca5ae5ea38be67c9cd5a575ee131add75bbc5"
   },
   {
     "path": "server/test_push_sw.js",
@@ -361,8 +386,8 @@
   },
   {
     "path": "server/test_recordings.py",
-    "bytes": 5772,
-    "sha256": "da299bd49a03da2bb828ac028de261761934108bd910b7f34430d726def331b3"
+    "bytes": 8555,
+    "sha256": "5a0a6394508c4ae90db31b9d396cfa4fd553845d516531f38f09abba4baf1fef"
   },
   {
     "path": "server/test_reliable_upload.py",
@@ -413,6 +438,11 @@
     "path": "server/transport.py",
     "bytes": 1141,
     "sha256": "5fbe70d1d57f390a2f9b2db3cb7a0e8edb6ffd8a6b5cd24398261c5596381fd6"
+  },
+  {
+    "path": "server/upgrade-archive-ui.py",
+    "bytes": 4455,
+    "sha256": "11002ddcf6bcf0bae7061a666d1fbf52342cef7f6a4a275f34e0cdb96a1c01b6"
   },
   {
     "path": "server/upgrade-recordings-origin.py",

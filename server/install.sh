@@ -158,4 +158,5 @@ fi
 bash "$source_dir/install-recordings.sh"
 bash "$source_dir/install1313.sh"
 bash "$source_dir/install1314.sh"
+bash "$source_dir/install-archive-ui.sh"
 printf 'Installed ZRMM Studio. Site backup: %s\n' "$backup"

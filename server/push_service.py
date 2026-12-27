@@ -14,6 +14,7 @@ import sqlite3
 import threading
 import time
 from urllib.parse import unquote, urlsplit
+from urllib.request import urlopen
 import uuid
 
 TRACK_URL = '/live/live.php'
@@ -94,6 +95,26 @@ def player_live(upstream,local=None,now=None):
     return playlist_live(upstream,now=now)
 
 
+def studio_status_live(data, now=None):
+    now=time.time() if now is None else now
+    if not isinstance(data,dict) or data.get('publishing') is not True:return False
+    if data.get('video_enabled') is not True and data.get('radio_enabled') is not True:return False
+    try:
+        age=now-float(data['published_at'])-float(data['buffer_seconds'])
+        return data.get('segment_count',0)>0 and -5<=age<=60
+    except (ValueError,TypeError,KeyError):return False
+
+
+def studio_live(endpoint,now=None):
+    # Transport failures do not establish a stopped broadcast or create a false restart.
+    try:
+        with urlopen(endpoint,timeout=3) as response:
+            content=response.read(65537)
+            if len(content)>65536:return None
+            return studio_status_live(json.loads(content),now)
+    except (OSError,ValueError):return None
+
+
 class PushStore:
     def __init__(self, root, public_key, clock=time.time):
         self.root, self.public_key, self.clock = Path(root),public_key,clock
@@ -116,6 +137,8 @@ class PushStore:
                 CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries(state,next_attempt);
                 CREATE TABLE IF NOT EXISTS rate_limits(client TEXT PRIMARY KEY, day INTEGER NOT NULL, amount INTEGER NOT NULL);
             ''')
+            if 'source' not in {r['name'] for r in db.execute('PRAGMA table_info(state)')}:
+                db.execute("ALTER TABLE state ADD COLUMN source TEXT NOT NULL DEFAULT 'legacy'")
 
     @contextmanager
     def connection(self):
@@ -133,6 +156,7 @@ class PushStore:
                     online=bool(state['online']),last_checked=state['checked'],last_event=state['last_event'],
                     pending=db.execute("SELECT COUNT(*) FROM deliveries WHERE state='pending'").fetchone()[0],
                     failed=db.execute("SELECT COUNT(*) FROM deliveries WHERE state='failed'").fetchone()[0],
+                    source=state['source'],
                     accepted=db.execute("SELECT COUNT(*) FROM deliveries WHERE state='sent'").fetchone()[0])
         return result
 
@@ -166,11 +190,16 @@ class PushStore:
                 db.execute('DELETE FROM subscriptions WHERE endpoint=?',(value['endpoint'],))
                 db.execute("UPDATE deliveries SET state='cancelled' WHERE endpoint=? AND state='pending'",(value['endpoint'],))
 
-    def observe(self,active):
+    def observe(self,active,source='legacy'):
         now=self.clock();event=None
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             state=dict(db.execute('SELECT * FROM state WHERE id=1').fetchone())
+            if state['source']!=source:
+                db.execute('UPDATE state SET source=?,initialized=1,online=?,last_live=?,good=0,checked=? WHERE id=1',
+                           (source,int(active),now if active else 0,now))
+                db.execute("UPDATE deliveries SET state='cancelled' WHERE state='pending'")
+                return None
             if not state['initialized']:
                 db.execute('UPDATE state SET initialized=1,online=?,last_live=?,checked=? WHERE id=1',
                            (int(active),now if active else 0,now))
@@ -295,13 +324,16 @@ def main():
     parser=argparse.ArgumentParser();parser.add_argument('--data',type=Path,default=Path('/var/lib/zrmm-push'))
     parser.add_argument('--hls',type=Path,default=Path('/var/www/zrmm-live-hls'))
     parser.add_argument('--local-hls',type=Path,default=Path('/var/www/zrmm/public_html/live/hls'))
+    parser.add_argument('--studio-status',default='http://127.0.0.1:18742/api/status')
     parser.add_argument('--port',type=int,default=18743)
     args=parser.parse_args();token=os.environ.get('ZRMM_PUSH_TOKEN','')
     if len(token)<32:parser.error('Configure ZRMM_PUSH_TOKEN')
     private,public=keys(args.data);store=PushStore(args.data,public);sender=make_sender(private)
     def monitor():
         while True:
-            try:store.observe(player_live(args.hls,args.local_hls))
+            try:
+                active=studio_live(args.studio_status)
+                if active is not None:store.observe(active,source='studio')
             except Exception as exc:print('Live monitor error: '+type(exc).__name__,flush=True)
             time.sleep(5)
     def dispatch():

@@ -69,13 +69,16 @@
       (track.last_received_age == null ? '—' : track.last_received_age + ' ثانیه پیش');
   }
   async function refresh() {
+    if (document.hidden) return;
     try {
       const response = await fetch('/live/studio/api/status', {cache:'no-store'});
       if (!response.ok) throw new Error('status');
       const status = await response.json();
+      window.dispatchEvent(new CustomEvent('studio:status',{detail:status}));
       audio.textContent = display('صدا', status.audio);
       video.textContent = display('تصویر', status.video) + (status.frozen ? ' · فریز' : '');
     } catch {
+      window.dispatchEvent(new CustomEvent('studio:status',{detail:null}));
       audio.textContent = 'صدا · وضعیت در دسترس نیست';
       video.textContent = 'تصویر · وضعیت در دسترس نیست';
     }

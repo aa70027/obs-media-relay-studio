@@ -13,6 +13,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 import uuid
+import unicodedata
 
 DEFAULTS = {'enabled': True, 'keep_recent': 5, 'user_recent': 3, 'show_users': False,
             'show_subadmins': True, 'subadmins_manage': False, 'max_minutes': 60, 'gap_seconds': 30, 'source': 'studio'}
@@ -56,7 +57,12 @@ class Recordings:
                     id INTEGER PRIMARY KEY AUTOINCREMENT, recording TEXT, at REAL NOT NULL,
                     actor_id INTEGER NOT NULL, actor_name TEXT NOT NULL, action TEXT NOT NULL, details TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS recording_order ON recordings(started DESC);
+                CREATE TABLE IF NOT EXISTS folders(id TEXT PRIMARY KEY,name TEXT NOT NULL,label_key TEXT NOT NULL UNIQUE);
+                CREATE TABLE IF NOT EXISTS tags(id TEXT PRIMARY KEY,name TEXT NOT NULL,label_key TEXT NOT NULL UNIQUE);
+                CREATE TABLE IF NOT EXISTS recording_tags(recording TEXT NOT NULL,tag TEXT NOT NULL,PRIMARY KEY(recording,tag));
             ''')
+            if 'folder_id' not in {r['name'] for r in db.execute('PRAGMA table_info(recordings)')}:
+                db.execute('ALTER TABLE recordings ADD COLUMN folder_id TEXT')
             db.execute("UPDATE recordings SET state='waiting' WHERE state='processing'")
         os.chmod(self.db, 0o600)
         self.last_error = ''
@@ -129,20 +135,65 @@ class Recordings:
                 rows = db.execute("SELECT * FROM recordings WHERE state='ready' AND visible=1 AND (pinned=1 OR id IN "
                                   "(SELECT id FROM recordings WHERE state='ready' AND visible=1 AND pinned=0 ORDER BY started DESC,id DESC LIMIT ?)) "
                                   "ORDER BY started DESC,id DESC", (settings['user_recent'],)).fetchall()
+            folders = [dict(r) for r in db.execute('SELECT id,name FROM folders ORDER BY name')]
+            tags = {r['id']: dict(r) for r in db.execute('SELECT id,name FROM tags ORDER BY name')}
+            memberships = list(db.execute('SELECT recording,tag FROM recording_tags'))
+        allowed_ids = {r['id'] for r in rows}
+        record_tags = {}
+        tag_counts, folder_counts = {}, {}
+        for member in memberships:
+            if member['recording'] in allowed_ids and member['tag'] in tags:
+                record_tags.setdefault(member['recording'], []).append(tags[member['tag']])
+                tag_counts[member['tag']] = tag_counts.get(member['tag'], 0) + 1
         items = []
         for row in rows:
             item = {key: row[key] for key in ('id', 'started', 'ended', 'state', 'has_audio', 'has_video', 'pinned', 'visible',
-                                             'title', 'source', 'video_bytes', 'audio_bytes', 'declared_at', 'declared_by')}
+                                             'title', 'source', 'video_bytes', 'audio_bytes', 'declared_at', 'declared_by', 'folder_id')}
+            item['tags'] = record_tags.get(row['id'], [])
+            folder_counts[row['folder_id']] = folder_counts.get(row['folder_id'], 0) + 1
             if actor['role'] in ('admin_main', 'admin_sub'):
                 item.update({key: row[key] for key in ('finalized_at', 'finalized_by', 'finalizer_id', 'error')})
             items.append(item)
         usage = shutil.disk_usage(self.root)
         return {'items': items, 'capabilities': capabilities, 'settings': settings if capabilities['configure'] else None,
+                'folders': [dict(f, count=folder_counts.get(f['id'], 0)) for f in folders if capabilities['manage'] or folder_counts.get(f['id'])],
+                'tags': [dict(t, count=tag_counts.get(t['id'], 0)) for t in tags.values() if capabilities['manage'] or tag_counts.get(t['id'])],
                 'server_time': time.time(), 'free_bytes': usage.free if capabilities['manage'] else None,
                 'last_error': self.last_error if capabilities['manage'] else ''}
 
     def allowed(self, key, actor):
         return next((row for row in self.list(actor)['items'] if row['id'] == key), None)
+
+    @staticmethod
+    def label(value):
+        if not isinstance(value, str): raise ValueError('Invalid label')
+        value = unicodedata.normalize('NFKC', value).strip()
+        if not 1 <= len(value) <= 60 or any(ord(c) < 32 for c in value): raise ValueError('Label must contain 1 to 60 characters')
+        return value, value.replace('ي', 'ی').replace('ك', 'ک').casefold()
+
+    def collection_action(self, values, actor):
+        if not self.capabilities(actor)['manage']: raise PermissionError('Archive management is disabled')
+        action = values['action']; table = 'folders' if action.startswith('folder_') else 'tags'
+        with self.lock, self.connection() as db:
+            if action.endswith('_create'):
+                name, normalized = self.label(values.get('name'))
+                old = db.execute('SELECT id FROM ' + table + ' WHERE label_key=?', (normalized,)).fetchone()
+                key = old['id'] if old else uuid.uuid4().hex
+                if not old: db.execute('INSERT INTO ' + table + ' VALUES(?,?,?)', (key, name, normalized))
+            else:
+                key = identifier(values.get('id'))
+                if not db.execute('SELECT 1 FROM ' + table + ' WHERE id=?', (key,)).fetchone(): raise FileNotFoundError('Collection not found')
+                if action.endswith('_rename'):
+                    name, normalized = self.label(values.get('name'))
+                    if db.execute('SELECT 1 FROM ' + table + ' WHERE label_key=? AND id!=?', (normalized, key)).fetchone(): raise ValueError('A label with this name already exists')
+                    db.execute('UPDATE ' + table + ' SET name=?,label_key=? WHERE id=?', (name, normalized, key))
+                elif action.endswith('_delete'):
+                    if table == 'folders': db.execute('UPDATE recordings SET folder_id=NULL WHERE folder_id=?', (key,))
+                    else: db.execute('DELETE FROM recording_tags WHERE tag=?', (key,))
+                    db.execute('DELETE FROM ' + table + ' WHERE id=?', (key,))
+                else: raise ValueError('Invalid collection action')
+            self.audit(db, '', actor, action, {k:v for k,v in values.items() if k!='actor'})
+        return {'ok': True, 'id': key}
 
     def action(self, values):
         actor = self.actor(values)
@@ -150,6 +201,8 @@ class Recordings:
         if action == 'capabilities': return {'capabilities': self.capabilities(actor)}
         if action == 'list': return self.list(actor)
         if action == 'settings': return self.configure(values.get('settings'), actor)
+        if action in ('folder_create','folder_rename','folder_delete','tag_create','tag_rename','tag_delete'):
+            return self.collection_action(values, actor)
         key = identifier(values.get('id'))
         if action == 'resolve':
             item = self.allowed(key, actor)
@@ -181,8 +234,31 @@ class Recordings:
             elif action == 'retry':
                 if row['state'] not in ('failed', 'waiting'): raise ValueError('Recording is not waiting for conversion')
                 db.execute("UPDATE recordings SET state='waiting',error='__rebuild_raw__' WHERE id=?", (key,))
+            elif action == 'organize':
+                title = values.get('title', row['title'])
+                if not isinstance(title, str) or len(title) > 160 or any(ord(c) < 32 for c in title): raise ValueError('Invalid recording title')
+                folder = values.get('folder_id') or None
+                if folder is not None:
+                    identifier(folder)
+                    if not db.execute('SELECT 1 FROM folders WHERE id=?', (folder,)).fetchone(): raise FileNotFoundError('Folder not found')
+                labels = values.get('tags', [])
+                if not isinstance(labels, list) or len(labels) > 12: raise ValueError('At most 12 tags are allowed')
+                selected = []
+                for value in labels:
+                    name, normalized = self.label(value)
+                    tag = db.execute('SELECT id FROM tags WHERE label_key=?', (normalized,)).fetchone()
+                    tag = tag['id'] if tag else uuid.uuid4().hex
+                    db.execute('INSERT OR IGNORE INTO tags VALUES(?,?,?)', (tag, name, normalized))
+                    selected.append(tag)
+                db.execute('UPDATE recordings SET folder_id=?,title=? WHERE id=?', (folder, title.strip(), key))
+                db.execute('DELETE FROM recording_tags WHERE recording=?', (key,))
+                db.executemany('INSERT OR IGNORE INTO recording_tags VALUES(?,?)', [(key, tag) for tag in selected])
+            elif action == 'delete':
+                if row['state'] in ('recording','processing'): raise ValueError('Wait until recording or conversion finishes before deleting')
+                db.execute("UPDATE recordings SET pinned=0,state='deleting' WHERE id=?", (key,))
             else: raise ValueError('Invalid archive action')
             self.audit(db, key, actor, action, {k: v for k, v in values.items() if k != 'actor'})
+        if action == 'delete': self.prune()
         return {'ok': True}
 
     def receive(self, track, stamp, duration, path, source='studio'):
@@ -244,6 +320,7 @@ class Recordings:
             with self.lock, self.connection() as db:
                 db.execute('DELETE FROM receipts WHERE recording=?', (key,))
                 db.execute('DELETE FROM chunks WHERE recording=?', (key,))
+                db.execute('DELETE FROM recording_tags WHERE recording=?', (key,))
                 db.execute("DELETE FROM recordings WHERE id=? AND pinned=0 AND state='deleting'", (key,))
 
     def scan_legacy(self, base=None):

@@ -1,109 +1,89 @@
 (() => {
-  const settingsRoot=document.getElementById('recordingSettings'), archive=document.getElementById('recordingsArchive');
-  if(!settingsRoot&&!archive) return;
-  const byId=id=>document.getElementById(id), csrf=(settingsRoot||archive).dataset.csrf;
-  const number=n=>Number(n||0).toLocaleString('fa-IR');
-  const date=(stamp,clock=false)=>new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',year:'numeric',month:'long',day:'numeric',...(clock?{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}:{})}).format(new Date(stamp*1000));
-  const clock=stamp=>new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(new Date(stamp*1000));
-  const size=bytes=>bytes>=1073741824?number((bytes/1073741824).toFixed(2))+' گیگابایت':number((bytes/1048576).toFixed(1))+' مگابایت';
-  const duration=seconds=>{const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=Math.floor(seconds%60);return(h?number(h)+' ساعت و ':'')+(m?number(m)+' دقیقه و ':'')+number(s)+' ثانیه';};
-  const states={recording:'در حال ضبط',waiting:'در انتظار آماده‌سازی خروجی',processing:'در حال ساخت فایل',ready:'آمادهٔ پخش و دانلود',failed:'نیازمند بازسازی'};
-  let latest, busy=false, actionBusy=false, editorOpen=false, timer;
-  function localInput(stamp) {
-    const parts=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(stamp*1000)).map(p=>[p.type,p.value]));
-    return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+  'use strict';
+  const $=id=>document.getElementById(id), settings=$('recordingSettings'), root=$('recordingsArchive');
+  if(!settings&&!root)return;
+  const csrf=(settings||root).dataset.csrf, n=value=>Number(value||0).toLocaleString('fa-IR');
+  const date=(stamp,full=false)=>new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',year:'numeric',month:full?'long':'2-digit',day:'2-digit',...(full?{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}:{})}).format(new Date(stamp*1000));
+  const clock=stamp=>new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(stamp*1000));
+  const bytes=value=>value>=1073741824?n((value/1073741824).toFixed(2))+' GB':n((value/1048576).toFixed(1))+' MB';
+  const duration=value=>{const s=Math.max(0,Math.round(value));return (s>=3600?n(Math.floor(s/3600))+':':'')+n(Math.floor(s/60)%60).padStart(2,'۰')+':'+n(s%60).padStart(2,'۰');};
+  const normalize=value=>String(value||'').normalize('NFKC').replace(/ي/g,'ی').replace(/ك/g,'ک').toLocaleLowerCase();
+  const paths={
+    library:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 8h10M7 12h6M7 16h8"/>',
+    live:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>',
+    video:'<rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/>',
+    audio:'<path d="M4 14v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="12" width="4" height="8" rx="2"/><rect x="17" y="12" width="4" height="8" rx="2"/>',
+    download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
+    videoDown:'<rect x="2" y="3" width="14" height="12" rx="2"/><path d="m7 7 4 2-4 2zM19 10v11m-3-3 3 3 3-3M3 20h9"/>',
+    audioDown:'<path d="M5 15V5l10-2v8M5 5l10-2"/><ellipse cx="3.5" cy="16" rx="2.5" ry="3"/><path d="M19 10v11m-3-3 3 3 3-3"/>',
+    settings:'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>',
+    back:'<path d="M5 12h14m-5-5 5 5-5 5"/>', close:'<path d="m6 6 12 12M18 6 6 18"/>',
+    folder:'<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    folderPlus:'<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v7m-3-3h6"/>',
+    tag:'<path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7" cy="7" r="1"/>', plus:'<path d="M12 4v16M4 12h16"/>',
+    search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',refresh:'<path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/>',
+    previous:'<path d="m9 5 7 7-7 7"/>',next:'<path d="m15 5-7 7 7 7"/>',
+    final:'<path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16l-6-4zM9 9l2 2 4-4"/>',
+    temporary:'<path d="M6 8a8 8 0 1 1-1 9M2 3v5h5M12 8v5l3 2"/>',edit:'<path d="m16 3 5 5-12 12-6 1 1-6zM13 6l5 5"/>',
+    eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff:'<path d="m3 3 18 18M10 5a12 12 0 0 1 12 7l-3 4M6 6a18 18 0 0 0-4 6s4 7 10 7l4-1M10 10l4 4"/>',
+    trash:'<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',check:'<path d="m5 12 4 4L20 5"/>',
+    info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>'
+  };
+  const svg=key=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(paths[key]||paths.library)+'</svg>';
+  function el(tag,text='',cls=''){const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;}
+  function icon(node,key,title){node.innerHTML=svg(key);if(title){node.dataset.tooltip=title;node.setAttribute('aria-label',title);node.title=title;}return node;}
+  document.querySelectorAll('[data-icon]').forEach(node=>icon(node,node.dataset.icon,node.dataset.tooltip));
+  function button(parent,key,title,handler,cls=''){const node=icon(el('button','','archive-icon '+cls),key,title);node.type='button';node.addEventListener('click',handler);parent.append(node);return node;}
+  function link(parent,key,title,url){const node=icon(el('a','','archive-icon'),key,title);node.href=url;parent.append(node);return node;}
+  const tip=el('div','','archive-tooltip');tip.role='tooltip';tip.hidden=true;document.body.append(tip);
+  function showTip(event){const target=event.target.closest?.('[data-tooltip]');if(!target)return;tip.textContent=target.dataset.tooltip;tip.hidden=false;const box=target.getBoundingClientRect();tip.style.top=Math.max(6,box.top-tip.offsetHeight-8)+'px';tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,box.left+box.width/2-tip.offsetWidth/2))+'px';}
+  document.addEventListener('mouseover',showTip);document.addEventListener('focusin',showTip);
+  for(const name of ['mouseout','focusout','scroll'])document.addEventListener(name,()=>tip.hidden=true,true);
+  async function api(payload){const response=await fetch('/live/recordings-api.php',{method:payload?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:payload?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{},body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(16000)});const data=await response.json();if(!response.ok||data.error){const error=new Error(data.error||'عملیات ناموفق بود.');error.status=response.status;throw error;}return data;}
+  function status(id,message,error=false){const node=$(id);node.textContent=message;node.classList.toggle('error',error);}
+  if(settings){
+    const form=$('recordingSettingsForm');
+    api().then(data=>{if(!data.capabilities.configure)throw Error('دسترسی مدیر اصلی لازم است.');for(const [key,value]of Object.entries(data.settings)){const node=form.elements.namedItem(key);if(node){if(node.type==='checkbox')node.checked=value;else node.value=value;}}status('recordingSettingsMessage','تنظیمات آماده است. فایل‌های نهایی از حذف خودکار محافظت می‌شوند.');}).catch(e=>status('recordingSettingsMessage',e.message,true));
+    form.addEventListener('submit',async event=>{event.preventDefault();if(!form.reportValidity())return;const values={};for(const node of form.elements)if(node.name)values[node.name]=node.type==='checkbox'?node.checked:node.type==='number'?Number(node.value):node.value;if(values.user_recent>values.keep_recent)return status('recordingSettingsMessage','تعداد نمایش نباید بیشتر از تعداد نگهداری باشد.',true);const save=form.querySelector('button[type=submit]');save.disabled=true;try{await api({action:'settings',settings:values});status('recordingSettingsMessage','تنظیمات ذخیره شد.');}catch(e){status('recordingSettingsMessage',e.message,true);}finally{save.disabled=false;}});
   }
-  function message(id,text,error=false){const node=byId(id);node.textContent=text;node.classList.toggle('error',error);}
-  async function api(payload) {
-    const response=await fetch('/live/recordings-api.php',{method:payload?'POST':'GET',credentials:'same-origin',cache:'no-store',
-      headers:payload?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{},body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(16000)});
-    const data=await response.json();
-    if(!response.ok||data.error){const error=new Error(data.error||'عملیات آرشیو ناموفق بود.');error.status=response.status;throw error;}
-    return data;
+  if(!root)return;
+  const params=new URLSearchParams(location.search), folder=params.get('folder'), tag=params.get('tag');
+  const states={recording:'در حال ضبط',waiting:'در انتظار ساخت',processing:'در حال آماده‌سازی',ready:'آمادهٔ پخش',failed:'نیازمند بررسی'};
+  const dialog=$('recordingDialog'),body=$('recordingDialogBody');let latest,busy=false,mutation=false,page=1;
+  $('recordingDialogClose').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
+  function modal(title){tip.hidden=true;body.replaceChildren();$('recordingDialogTitle').textContent=title;status('recordingDialogError','');dialog.showModal();return body;}
+  function field(form,label,type,value){const wrap=el('label',label),node=el('input');node.type=type;node.value=value??'';if(type==='text')node.maxLength=160;wrap.append(node);form.append(wrap);return node;}
+  function submitRow(form,kind='check'){const row=el('div','','archive-dialog-actions');button(row,'close','انصراف',()=>dialog.close());const save=button(row,kind,kind==='trash'?'تأیید حذف':'ذخیره',()=>{},kind==='trash'?'danger':'primary');save.type='submit';form.append(row);return save;}
+  async function mutate(payload){if(mutation)return false;mutation=true;root.classList.add('is-loading');try{await api(payload);dialog.close();await refresh(true);return true;}catch(e){status(dialog.open?'recordingDialogError':'recordingsMessage',e.message,true);return false;}finally{mutation=false;root.classList.remove('is-loading');}}
+  function confirm(title,message,payload){const form=el('form');modal(title).append(form);form.append(el('p',message,'archive-confirm'));submitRow(form,payload.action.endsWith('delete')?'trash':'check');form.addEventListener('submit',async event=>{event.preventDefault();if(await mutate(payload)){if(payload.action==='folder_delete'&&folder===payload.id||payload.action==='tag_delete'&&tag===payload.id)location.href='recordings.php';}});}
+  function localInput(stamp){const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(stamp*1000)).map(p=>[p.type,p.value]));return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;}
+  function finalize(row){const form=el('form');modal(row.pinned?'مشخصات ذخیرهٔ نهایی':'ذخیرهٔ نهایی فایل موقت').append(form);const title=field(form,'عنوان فایل','text',row.title),person=field(form,'نام نهایی‌کننده','text',row.declared_by||root.dataset.person),at=field(form,'تاریخ و ساعت نهایی‌سازی — تهران','datetime-local',localInput(row.declared_at||latest.server_time));person.required=at.required=true;form.append(el('p','هویت حساب و زمان واقعی عملیات نیز جداگانه ثبت می‌شود.','archive-help'));submitRow(form);form.addEventListener('submit',e=>{e.preventDefault();if(form.reportValidity())mutate({action:'pin',id:row.id,title:title.value.trim(),declared_by:person.value.trim(),declared_at_local:at.value});});}
+  function organize(row){const form=el('form');modal('پوشه و برچسب‌های فایل').append(form);const title=field(form,'عنوان فایل','text',row.title),label=el('label','پوشه'),select=el('select');select.append(new Option('بدون پوشه — حذف از پوشه',''));for(const f of latest.folders)select.append(new Option(f.name,f.id));select.value=row.folder_id||'';label.append(select);form.append(label);const tags=field(form,'برچسب‌ها — جداشده با ویرگول','text',row.tags.map(t=>t.name).join('، '));tags.maxLength=900;form.append(el('p','تا ۱۲ برچسب. پوشه و برچسب مانع حذف خودکار فایل موقت نمی‌شوند؛ برای نگهداری، فایل را نهایی کنید.','archive-help'));submitRow(form);form.addEventListener('submit',event=>{event.preventDefault();mutate({action:'organize',id:row.id,title:title.value.trim(),folder_id:select.value||null,tags:tags.value.split(/[,،\n]/).map(t=>t.trim()).filter(Boolean)});});}
+  function collection(kind,item){const form=el('form');modal((item?'ویرایش ':'ساخت ')+(kind==='folder'?'پوشه':'برچسب')).append(form);const name=field(form,'نام','text',item?.name||'');name.maxLength=60;name.required=true;submitRow(form);form.addEventListener('submit',event=>{event.preventDefault();if(form.reportValidity())mutate({action:kind+(item?'_rename':'_create'),id:item?.id,name:name.value.trim()});});name.focus();}
+  function info(row){const panel=modal(row.title||'مشخصات فایل'),list=el('dl','','archive-details');for(const [label,value]of [['شروع',date(row.started,true)],['پایان',date(row.ended,true)],['مدت',duration(row.ended-row.started)],['وضعیت',states[row.state]],['نوع نگهداری',row.pinned?'ذخیرهٔ نهایی':'موقت'],['منبع',row.source==='studio'?'نرم‌افزار ویندوزی':'سامانهٔ قدیمی'],['تصویر و صدا',bytes(row.video_bytes)],['فقط صدا',bytes(row.audio_bytes)],['نهایی‌کننده',row.declared_by],['تاریخ نهایی‌سازی',row.declared_at&&date(row.declared_at,true)],['حساب ثبت‌کننده',row.finalized_by],['زمان واقعی ثبت',row.finalized_at&&date(row.finalized_at,true)],['خطای آماده‌سازی',row.error&&row.error!=='__rebuild_raw__'?row.error:null]])if(value)list.append(el('dt',label),el('dd',value));panel.append(list);const tags=el('div','','archive-chips');for(const t of row.tags){const a=el('a',t.name,'archive-tag');a.href='recordings.php?tag='+t.id;tags.append(a);}panel.append(tags);}
+  function sidebar(data){document.querySelectorAll('[data-manager]').forEach(node=>node.hidden=!data.capabilities.manage);for(const [kind,id,items,current]of [['folder','recordingFolders',data.folders,folder],['tag','recordingTags',data.tags,tag]]){const list=$(id);list.replaceChildren();if(!items.length)list.append(el('p','هنوز موردی نیست','archive-empty-side'));for(const item of items){const row=el('div','','archive-side-row'+(current===item.id?' active':'')),a=el('a','','archive-side-link');a.href='recordings.php?'+kind+'='+item.id;a.append(icon(el('span'),kind),el('span',item.name),el('small',n(item.count)));if(current===item.id)a.setAttribute('aria-current','page');row.append(a);if(data.capabilities.manage){const actions=el('div','','archive-side-actions');button(actions,'edit','ویرایش نام '+item.name,()=>collection(kind,item));button(actions,'trash',kind==='folder'?'حذف پوشه بدون حذف فایل‌ها':'حذف برچسب',()=>confirm('حذف '+item.name,kind==='folder'?'فقط پوشه حذف می‌شود و فایل‌ها به «بدون پوشه» منتقل می‌شوند.':'این برچسب از فایل‌ها برداشته می‌شود؛ خود فایل‌ها حذف نمی‌شوند.',{action:kind+'_delete',id:item.id}),'danger');row.append(actions);}list.append(row);}}}
+  function render(){if(!latest)return;const data=latest,folders=new Map(data.folders.map(f=>[f.id,f.name]));
+    const label=folder?folders.get(folder):tag?data.tags.find(t=>t.id===tag)?.name:null;$('recordingsHeading').textContent=folder?'پوشه: '+(label||'در دسترس نیست'):tag?'برچسب: '+(label||'در دسترس نیست'):'همهٔ فایل‌های ضبط‌شده';document.title=$('recordingsHeading').textContent+' | آرشیو ضبط‌ها';
+    const stats=$('recordingStats');stats.replaceChildren();for(const [key,title,count]of [['library','کل فایل‌ها',data.items.length],['final','نهایی',data.items.filter(r=>r.pinned).length],['clock','موقت',data.items.filter(r=>!r.pinned).length],['video','آمادهٔ پخش',data.items.filter(r=>r.state==='ready').length]]){const box=el('div','','archive-stat'),content=el('div');box.append(icon(el('span','','archive-stat-icon'),key));content.append(el('strong',n(count)),el('small',title));box.append(content);stats.append(box);}
+    const q=normalize($('recordingsSearch').value),state=$('recordingsState').value;
+    const rows=data.items.filter(r=>(!folder||r.folder_id===folder)&&(!tag||r.tags.some(t=>t.id===tag))&&(!state||state==='final'&&r.pinned||state==='temporary'&&!r.pinned||r.state===state)&&(!q||normalize([r.title,date(r.started),r.declared_by,folders.get(r.folder_id),...r.tags.map(t=>t.name)].join(' ')).includes(q)));
+    rows.sort((a,b)=>$('recordingsOrder').value==='oldest'?a.started-b.started:b.started-a.started);
+    const size=Number($('recordingsPageSize').value),pages=Math.max(1,Math.ceil(rows.length/size));page=Math.max(1,Math.min(page,pages));const list=$('recordingsList');list.replaceChildren();let day='';
+    for(const row of rows.slice((page-1)*size,page*size)){const current=date(row.started);if(current!==day){day=current;const divider=el('tr','','archive-day'),cell=el('td',date(row.started));cell.colSpan=6;divider.append(cell);list.append(divider);}
+      const tr=el('tr'),name=el('td'),file=el('div','','archive-file'),title=el('div');file.append(icon(el('span','','archive-file-icon'),row.has_video?'video':'audio'));title.append(el('strong',row.title||'ضبط '+clock(row.started)),el('small',row.pinned?'ذخیره‌شدهٔ نهایی':'فایل موقت',row.pinned?'is-final':''));file.append(title);name.append(file);
+      const time=el('td');time.append(el('span',date(row.started)),el('small',clock(row.started)));const length=el('td');length.append(el('span',duration(row.ended-row.started),'archive-ltr'),el('small',bytes(row.video_bytes+row.audio_bytes),'archive-ltr'));const stateCell=el('td');stateCell.append(el('span',states[row.state]||row.state,'archive-state '+row.state));
+      const meta=el('td'),chips=el('div','','archive-chips');if(row.folder_id){const a=el('a',folders.get(row.folder_id)||'پوشه','archive-folder-chip');a.href='recordings.php?folder='+row.folder_id;chips.append(a);}for(const t of row.tags.slice(0,3)){const a=el('a',t.name,'archive-tag');a.href='recordings.php?tag='+t.id;chips.append(a);}if(row.tags.length>3)chips.append(el('small','+'+n(row.tags.length-3)));if(!chips.children.length)chips.append(el('small','بدون پوشه و برچسب'));meta.append(chips);
+      const actionCell=el('td'),actions=el('div','','archive-row-actions');if(row.state==='ready'){for(const [kind,value,play,down,label]of [['video',row.video_bytes,'live','videoDown','تصویر و صدا'],['audio',row.audio_bytes,'audio','audioDown','فقط صدا']])if(value){link(actions,play,'پخش '+label,'recordings.php?play='+row.id+'&kind='+kind);link(actions,down,'دانلود '+label,'recordings-media.php?id='+row.id+'&kind='+kind+'&download=1');}}
+      if(data.capabilities.manage){button(actions,row.pinned?'edit':'final',row.pinned?'ویرایش مشخصات نهایی':'ذخیرهٔ نهایی فایل موقت',()=>finalize(row),row.pinned?'':'success');if(row.pinned)button(actions,'temporary','تبدیل فایل نهایی به موقت',()=>confirm('بازگشت به فایل موقت','حفاظت از حذف برداشته می‌شود. فایل موقت خارج از تعداد نگهداری، خودکار حذف خواهد شد.',{action:'unpin',id:row.id}));button(actions,'folder','پوشه، عنوان و برچسب‌ها',()=>organize(row));button(actions,row.visible?'eye':'eyeOff',row.visible?'مخفی کردن از کاربران':'نمایش به کاربران',()=>mutate({action:'visibility',id:row.id,visible:!row.visible}));if(['failed','waiting'].includes(row.state))button(actions,'refresh','بازسازی فایل',()=>confirm('بازسازی ضبط','فایل از قطعه‌های دریافتی آماده‌سازی می‌شود.',{action:'retry',id:row.id}));const remove=button(actions,'trash','حذف دائمی فایل',()=>confirm('حذف دائمی ضبط',`«${row.title||'ضبط '+date(row.started)}» همراه نسخهٔ تصویری و صوتی حذف شود؟ این عملیات برگشت‌پذیر نیست.`,{action:'delete',id:row.id}),'danger');remove.disabled=['recording','processing'].includes(row.state);}
+      button(actions,'info','جزئیات فایل',()=>info(row));actionCell.append(actions);tr.append(name,time,length,stateCell,meta,actionCell);list.append(tr);}
+    if(!rows.length){const tr=el('tr'),td=el('td','','archive-empty');td.colSpan=6;td.append(icon(el('span'),'library'),el('strong','فایلی پیدا نشد'),el('p','فیلترها را تغییر دهید یا منتظر ضبط بعدی بمانید.'));tr.append(td);list.append(tr);}
+    $('recordingsPageInfo').textContent='صفحهٔ '+n(page)+' از '+n(pages)+' · '+n(rows.length)+' فایل';$('recordingsPrevious').disabled=page<=1;$('recordingsNext').disabled=page>=pages;
+    status('recordingsMessage',(data.free_bytes!=null?'فضای آزاد: '+bytes(data.free_bytes)+' · ':'')+'مرتب‌سازی و فیلتر فایل‌ها'+(data.last_error?' · '+data.last_error:''),!!data.last_error);
   }
-  function text(parent,tag,value,cls){const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;parent.append(node);return node;}
-  function button(parent,title,handler,kind='ghost'){const node=text(parent,'button',title,'btn '+kind);node.type='button';node.addEventListener('click',handler);return node;}
-  function link(parent,title,url){const node=text(parent,'a',title,'btn ghost');node.href=url;return node;}
-  async function action(payload) {
-    if(actionBusy)return;actionBusy=true;
-    try {await api(payload);editorOpen=false;await refresh(true);}
-    catch(error){message('recordingsMessage',error.message,true);}
-    finally{actionBusy=false;}
-  }
-  function finalize(row,container) {
-    if(editorOpen)return;editorOpen=true;
-    const form=document.createElement('form');form.className='recording-finalize';
-    function field(title,type,value){const label=text(form,'label',title),node=document.createElement('input');node.type=type;node.value=value||'';node.required=type!=='text';node.maxLength=160;label.append(node);return node;}
-    const title=field('عنوان فایل (اختیاری)','text',row.title);
-    const person=field('نام فرد نهایی‌کننده برای ثبت در مشخصات فایل','text',row.declared_by||archive.dataset.person);person.required=true;
-    const at=field('تاریخ و ساعت نهایی‌سازی — به وقت تهران','datetime-local',localInput(row.declared_at||latest.server_time));
-    text(form,'p','هویت حساب انجام‌دهنده و زمان واقعی عملیات نیز به‌صورت خودکار و جداگانه ثبت می‌شوند.');
-    const actions=document.createElement('div');actions.className='recording-actions';
-    const save=text(actions,'button','ذخیرهٔ نهایی','btn primary');save.type='submit';
-    button(actions,'انصراف',()=>{form.remove();editorOpen=false;});form.append(actions);
-    form.addEventListener('submit',async event=>{
-      event.preventDefault();if(!form.reportValidity())return;
-      save.disabled=true;
-      try {await api({action:'pin',id:row.id,title:title.value.trim(),declared_by:person.value.trim(),declared_at_local:at.value});editorOpen=false;await refresh(true);}
-      catch(error){message('recordingsMessage',error.message,true);save.disabled=false;}
-    });container.append(form);person.focus();
-  }
-  function render(data) {
-    const list=byId('recordingsList');list.replaceChildren();let currentDay='',group;
-    for(const row of data.items) {
-      const day=date(row.started);
-      if(day!==currentDay){currentDay=day;group=document.createElement('section');group.className='recording-day';text(group,'h3',day);list.append(group);}
-      const card=document.createElement('article');card.className='recording-row';const info=document.createElement('div');
-      text(info,'h4',row.title||'ضبط '+clock(row.started));
-      text(info,'span',row.pinned?'ذخیره‌شدهٔ نهایی':'موقت اخیر','recording-badge'+(row.pinned?' final':''));
-      text(info,'p',states[row.state]||row.state);
-      text(info,'p','شروع: '+clock(row.started)+' · مدت: '+duration(row.ended-row.started)+' · منبع: '+(row.source==='legacy'?'سامانهٔ قدیم':'ویندوز'));
-      if(row.declared_at)text(info,'p','نهایی‌سازی: '+date(row.declared_at,true)+' · '+(row.declared_by||''));
-      if(data.capabilities.manage&&row.finalized_at) text(info,'p','حساب ثبت‌کننده: '+row.finalized_by+' · زمان واقعی ثبت: '+date(row.finalized_at,true));
-      if(data.capabilities.manage)text(info,'p',row.visible?'نمایش به کاربران: مجاز در صورت فعال بودن دسترسی عمومی':'نمایش به کاربران: مخفی');
-      if(row.error&&row.error!=='__rebuild_raw__'){const details=document.createElement('details');text(details,'summary','جزئیات آماده‌سازی');text(details,'p',row.error);info.append(details);}
-      const controls=document.createElement('div');controls.className='recording-actions';
-      if(row.state==='ready') {
-        for(const [kind,bytes,label] of [['video',row.video_bytes,'تصویر و صدا'],['audio',row.audio_bytes,'فقط صدا']]){
-          if(!bytes)continue;
-          const query=new URLSearchParams({id:row.id,kind});
-          link(controls,'پخش '+label,'recordings.php?'+new URLSearchParams({play:row.id,kind}));
-          link(controls,'دانلود '+label+' · '+size(bytes),'recordings-media.php?'+query+'&download=1');
-        }
-      }
-      if(data.capabilities.manage){
-        button(controls,row.pinned?'ویرایش مشخصات نهایی':'ذخیرهٔ نهایی',()=>finalize(row,info),'primary');
-        if(row.pinned)button(controls,'تبدیل به موقت',()=>{if(confirm('حفاظت از حذف برداشته شود؟ فایل‌های موقت خارج از تعداد نگهداری، خودکار حذف می‌شوند.'))action({action:'unpin',id:row.id});});
-        button(controls,row.visible?'مخفی از کاربران':'نمایش به کاربران',()=>action({action:'visibility',id:row.id,visible:!row.visible}));
-        if(['failed','waiting'].includes(row.state))button(controls,'بازسازی از فایل‌های دریافتی',()=>action({action:'retry',id:row.id}));
-      }
-      card.append(info,controls);group.append(card);
-    }
-    if(!data.items.length)text(list,'p','هنوز فایل قابل نمایشی وجود ندارد.');
-    let status='تعداد فایل‌ها: '+number(data.items.length)+' · جدیدترین ضبط‌ها در ابتدا نمایش داده می‌شوند.';
-    if(data.free_bytes!=null)status+=' · فضای خالی: '+size(data.free_bytes);
-    if(data.last_error)status+=' · '+data.last_error;
-    message('recordingsMessage',status,!!data.last_error);
-  }
-  async function refresh(force=false){
-    if(busy||!archive||!force&&(document.hidden||editorOpen||actionBusy))return;busy=true;
-    try{latest=await api();render(latest);}catch(error){if(error.status===403)byId('recordingsList').replaceChildren();message('recordingsMessage',error.message,true);}finally{busy=false;}
-  }
-  if(settingsRoot) {
-    const form=byId('recordingSettingsForm');
-    api().then(data=>{
-      if(!data.capabilities.configure)throw new Error('تنظیمات فقط برای مدیر اصلی در دسترس است.');
-      for(const [key,value]of Object.entries(data.settings)){const input=form.elements.namedItem(key);if(!input)continue;if(input.type==='checkbox')input.checked=value;else input.value=value;}
-      message('recordingSettingsMessage','تنظیمات آماده است. فایل‌های نهایی از پاک‌سازی خودکار محافظت می‌شوند.');
-    }).catch(error=>message('recordingSettingsMessage',error.message,true));
-    form.addEventListener('submit',async event=>{
-      event.preventDefault();if(!form.reportValidity())return;
-      const values={};for(const input of form.elements){if(!input.name)continue;values[input.name]=input.type==='checkbox'?input.checked:input.type==='number'?Number(input.value):input.value;}
-      if(values.user_recent>values.keep_recent){message('recordingSettingsMessage','تعداد نمایش به کاربران باید حداکثر برابر تعداد نگهداری باشد.',true);return;}
-      const submit=form.querySelector('button[type=submit]');submit.disabled=true;
-      try{await api({action:'settings',settings:values});message('recordingSettingsMessage','تنظیمات ذخیره شد؛ پاک‌سازی خودکار فایل‌های موقت مطابق تعداد جدید انجام می‌شود.');}
-      catch(error){message('recordingSettingsMessage',error.message,true);}finally{submit.disabled=false;}
-    });
-  }
-  if(archive){byId('recordingsRefresh').addEventListener('click',()=>refresh(true));refresh();timer=setInterval(()=>refresh(),10000);window.addEventListener('pagehide',()=>clearInterval(timer));}
+  async function refresh(force=false){if(busy||!force&&(document.hidden||dialog.open||mutation))return;busy=true;try{latest=await api();sidebar(latest);render();}catch(e){if(e.status===403){$('recordingsList').replaceChildren();$('recordingFolders').replaceChildren();$('recordingTags').replaceChildren();}status('recordingsMessage',e.message,true);}finally{busy=false;}}
+  document.querySelectorAll('[data-create]').forEach(node=>node.addEventListener('click',()=>collection(node.dataset.create)));
+  for(const id of ['recordingsSearch','recordingsState','recordingsOrder','recordingsPageSize'])$(id).addEventListener(id==='recordingsSearch'?'input':'change',()=>{page=1;render();});
+  $('recordingsPrevious').addEventListener('click',()=>{page--;render();});$('recordingsNext').addEventListener('click',()=>{page++;render();});$('recordingsRefresh').addEventListener('click',()=>refresh(true));
+  refresh();const timer=setInterval(()=>refresh(),10000);window.addEventListener('pagehide',()=>clearInterval(timer));
 })();

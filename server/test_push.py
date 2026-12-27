@@ -9,7 +9,7 @@ from unittest.mock import patch
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives import serialization
 
-from push_service import PushStore, keys, make_sender, playlist_live, player_live, subscription
+from push_service import PushStore, keys, make_sender, playlist_live, player_live, subscription, studio_live, studio_status_live
 
 
 def b64(value):return base64.urlsafe_b64encode(value).decode().rstrip('=')
@@ -43,6 +43,13 @@ def test():
         assert not playlist_live(hls,now=1010)
         assert not playlist_live(hls,'../secret.m3u8',now=1010)
         print('PASS: actual player master/variant freshness, stale/VOD rejection, path containment')
+        live={'publishing':True,'published_at':870,'buffer_seconds':120,'segment_count':4,'video_enabled':True,'radio_enabled':True}
+        assert studio_status_live(live,now=1000)
+        assert not studio_status_live(dict(live,publishing=False),now=1000)
+        assert not studio_status_live(live,now=1200)
+        assert not studio_status_live(dict(live,published_at=2000),now=1000)
+        assert not studio_status_live(dict(live,video_enabled=False,radio_enabled=False),now=1000)
+        with patch('push_service.urlopen',side_effect=OSError('isolated timeout')):assert studio_live('http://127.0.0.1/fixture') is None
 
         info,device,auth=fixture()
         assert subscription(info)==info
@@ -77,6 +84,14 @@ def test():
 
         baseline=PushStore(root/'baseline','public',clock=lambda:now[0])
         baseline.subscribe(info);assert baseline.observe(True) is None and baseline.due()==[]
+        modern=PushStore(root/'modern','public',clock=lambda:now[0]);modern.subscribe(info)
+        assert modern.observe(True,source='studio') is None and modern.due()==[]
+        now[0]+=50;modern.observe(False,source='studio')
+        now[0]+=5;modern.observe(True,source='studio');now[0]+=5
+        assert modern.observe(True,source='studio') and len(modern.due())==1
+        assert modern.config(admin=True)['source']=='studio'
+        assert modern.observe(True,source='studio') is None
+        print('PASS: modern buffered playout readiness, API-outage handling, source migration baseline and one start event')
         private,public=keys(root/'vapid');assert keys(root/'vapid')[1]==public
         received=[]
         def transport(session,request,**kwargs):
