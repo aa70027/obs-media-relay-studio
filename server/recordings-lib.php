@@ -14,7 +14,10 @@ function zrmm_recording_actor(): array {
     global $recordingsUser;
     $name = trim((string)($recordingsUser['first_name'] ?? '') . ' ' . (string)($recordingsUser['last_name'] ?? ''));
     return ['id' => (int)$recordingsUser['id'], 'name' => $name !== '' ? $name : 'کاربر ' . (int)$recordingsUser['id'],
-            'role' => (string)$recordingsUser['role']];
+            'role' => (string)$recordingsUser['role'],
+            'archive_level' => zrmm_access_level($recordingsUser, 'archive'),
+            'recordings_settings_level' => zrmm_access_level($recordingsUser, 'recordings_settings'),
+            'access_custom' => !empty($recordingsUser['_access_custom'])];
 }
 function zrmm_recordings_request(array $payload): array {
     $secrets = json_decode((string)file_get_contents(dirname(__DIR__, 2) . '/secure/studio-control.json'), true);

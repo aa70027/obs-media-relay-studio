@@ -113,6 +113,56 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(db.execute('SELECT COUNT(*) FROM recording_tags').fetchone()[0],0)
             self.assertTrue(db.execute("SELECT 1 FROM audit WHERE action='delete' AND actor_id=1").fetchone())
 
+    def test_bulk_atomicity_add_remove_and_folder(self):
+        for stamp in (1000,1100): self.send(stamp); self.close()
+        keys=[r['id'] for r in self.rows()]
+        folder=self.archive.action({'action':'folder_create','name':'Bulk folder','actor':MAIN})['id']
+        def bulk(mode, **v): return self.archive.action(dict(action='bulk',actor=MAIN,ids=keys,mode=mode,**v))
+        bulk('move',folder_id=folder)
+        bulk('tags_add',tags=['Shared'])
+        self.act('organize',keys[0],folder_id=folder,tags=['Shared','Keep'])
+        bulk('tags_add',tags=['New','Shared'])
+        self.assertEqual(len(self.rows()[0]['tags']),3)
+        bulk('tags_remove',tags=['Shared','Missing'])
+        self.assertEqual({t['name'] for t in self.rows()[0]['tags']},{'Keep','New'})
+        self.assertEqual({t['name'] for t in self.rows()[1]['tags']},{'New'})
+        bulk('move',folder_id=None)
+        self.assertTrue(all(r['folder_id'] is None for r in self.rows()))
+        self.act('organize',keys[0],tags=['tag'+str(i) for i in range(12)])
+        before=self.rows()
+        with self.assertRaises(ValueError): bulk('tags_add',tags=['Too many'])
+        self.assertEqual(before,self.rows(),'Entire bulk update must roll back')
+        with self.archive.connection() as db:
+            self.assertFalse(db.execute('SELECT 1 FROM tags WHERE name=?',('Too many',)).fetchone())
+        keys.append('a'*32)
+        with self.assertRaises(FileNotFoundError):bulk('delete')
+        self.assertEqual(before,self.rows())
+
+    def test_bulk_delete_permissions_and_active_protection(self):
+        self.send(1000);self.close();self.send(1100)
+        keys=[r['id'] for r in self.rows()]
+        payload=dict(action='bulk',actor=MAIN,ids=keys,mode='delete')
+        with self.assertRaises(PermissionError):self.archive.action(dict(payload,actor=USER))
+        with self.assertRaises(ValueError):self.archive.action(payload)
+        self.assertEqual(len(self.rows()),2)
+        self.close();self.act('pin',keys[0]);self.archive.action(payload)
+        self.assertEqual(self.rows(),[]);self.assertTrue(self.raw.exists())
+
+    def test_custom_permissions_read_only_and_settings_separation(self):
+        self.send(1000);self.close()
+        viewer=dict(USER,access_custom=True,archive_level=1,recordings_settings_level=0)
+        manager=dict(USER,access_custom=True,archive_level=2,recordings_settings_level=0)
+        config=dict(USER,access_custom=True,archive_level=0,recordings_settings_level=2)
+        self.assertEqual(len(self.archive.list(viewer)['items']),1)
+        with self.assertRaises(PermissionError):self.archive.action(dict(action='bulk',mode='delete',ids=[self.rows()[0]['id']],actor=viewer))
+        self.assertTrue(self.archive.capabilities(manager)['manage'])
+        with self.assertRaises(PermissionError):self.archive.list(config)
+        self.assertTrue(self.archive.action(dict(action='settings_read',actor=config))['capabilities']['configure'])
+        self.archive.configure(dict(DEFAULTS),config)
+        with self.assertRaises(PermissionError):self.archive.configure(dict(DEFAULTS),manager)
+        denied=dict(MAIN,archive_level=0)
+        with self.assertRaises(PermissionError):self.archive.list(denied)
+
     @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg required')
     def test_real_muxed_and_raw_outputs(self):
         subprocess.run([self.ffmpeg,'-v','error','-y','-f','lavfi','-i','color=c=blue:s=320x180:r=25','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-threads','1','-c:a','aac','-f','mpegts',str(self.raw)],check=True)

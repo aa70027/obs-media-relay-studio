@@ -96,11 +96,17 @@ class Recordings:
         role = actor['role']
         main = role == 'admin_main'
         sub = role == 'admin_sub'
-        return {'view': main or (settings['show_subadmins'] if sub else settings['show_users']),
-                'manage': main or sub and settings['show_subadmins'] and settings['subadmins_manage'], 'configure': main}
+        legacy_view = main or (settings['show_subadmins'] if sub else settings['show_users'])
+        legacy_manage = main or sub and settings['show_subadmins'] and settings['subadmins_manage']
+        level = actor.get('archive_level', 2 if main or sub else 1)
+        custom = actor.get('access_custom') is True
+        return {'view': level >= 1 and (custom or legacy_view),
+                'manage': level >= 2 and (custom or legacy_manage),
+                'configure': actor.get('recordings_settings_level', 2 if main else 0) >= 2,
+                'settings_view': actor.get('recordings_settings_level', 2 if main else 0) >= 1}
 
     def configure(self, values, actor):
-        if actor['role'] != 'admin_main': raise PermissionError('Main administrator required')
+        if not self.capabilities(actor)['configure']: raise PermissionError('Recording settings management is disabled')
         if not isinstance(values, dict) or set(values) != set(DEFAULTS): raise ValueError('Incomplete recording settings')
         for key in ('enabled', 'show_users', 'show_subadmins', 'subadmins_manage'):
             if type(values[key]) is not bool: raise ValueError('Invalid switch: ' + key)
@@ -129,7 +135,7 @@ class Recordings:
         capabilities, settings = self.capabilities(actor), self.settings()
         if not capabilities['view']: raise PermissionError('Archive access is disabled')
         with self.lock, self.connection() as db:
-            if actor['role'] in ('admin_main', 'admin_sub'):
+            if capabilities['manage'] or (not actor.get('access_custom') and actor['role'] in ('admin_main', 'admin_sub')):
                 rows = db.execute("SELECT * FROM recordings WHERE state!='deleting' ORDER BY started DESC,id DESC").fetchall()
             else:
                 rows = db.execute("SELECT * FROM recordings WHERE state='ready' AND visible=1 AND (pinned=1 OR id IN "
@@ -151,7 +157,7 @@ class Recordings:
                                              'title', 'source', 'video_bytes', 'audio_bytes', 'declared_at', 'declared_by', 'folder_id')}
             item['tags'] = record_tags.get(row['id'], [])
             folder_counts[row['folder_id']] = folder_counts.get(row['folder_id'], 0) + 1
-            if actor['role'] in ('admin_main', 'admin_sub'):
+            if capabilities['manage'] or (not actor.get('access_custom') and actor['role'] in ('admin_main', 'admin_sub')):
                 item.update({key: row[key] for key in ('finalized_at', 'finalized_by', 'finalizer_id', 'error')})
             items.append(item)
         usage = shutil.disk_usage(self.root)
@@ -195,12 +201,56 @@ class Recordings:
             self.audit(db, '', actor, action, {k:v for k,v in values.items() if k!='actor'})
         return {'ok': True, 'id': key}
 
+    def bulk(self, values, actor):
+        if not self.capabilities(actor)['manage']: raise PermissionError('Archive management is disabled')
+        keys, mode = values.get('ids'), values.get('mode')
+        if not isinstance(keys, list) or not 1 <= len(keys) <= 200: raise ValueError('Select 1 to 200 recordings')
+        keys = list(dict.fromkeys(identifier(k) for k in keys))
+        if mode not in ('delete', 'move', 'tags_add', 'tags_remove'): raise ValueError('Invalid bulk operation')
+        with self.lock, self.connection() as db:
+            rows = db.execute('SELECT id,state FROM recordings WHERE id IN (' + ','.join('?' for _ in keys) + ')', keys).fetchall()
+            if len(rows) != len(keys) or any(r['state'] == 'deleting' for r in rows): raise FileNotFoundError('Some recordings are no longer available; refresh the list')
+            if mode == 'delete':
+                if any(r['state'] in ('recording','processing') for r in rows): raise ValueError('Wait until recording or conversion finishes before deleting')
+                db.executemany("UPDATE recordings SET pinned=0,state='deleting' WHERE id=?", [(k,) for k in keys])
+            elif mode == 'move':
+                folder = values.get('folder_id') or None
+                if folder is not None:
+                    identifier(folder)
+                    if not db.execute('SELECT 1 FROM folders WHERE id=?', (folder,)).fetchone(): raise FileNotFoundError('Folder not found')
+                db.executemany('UPDATE recordings SET folder_id=? WHERE id=?', [(folder,k) for k in keys])
+            else:
+                labels = values.get('tags')
+                if not isinstance(labels, list) or not 1 <= len(labels) <= 12: raise ValueError('Select 1 to 12 tags')
+                selected = set()
+                for value in labels:
+                    name, normalized = self.label(value)
+                    old = db.execute('SELECT id FROM tags WHERE label_key=?', (normalized,)).fetchone()
+                    if old: selected.add(old['id'])
+                    elif mode == 'tags_add':
+                        tag = uuid.uuid4().hex; db.execute('INSERT INTO tags VALUES(?,?,?)', (tag,name,normalized)); selected.add(tag)
+                for key in keys:
+                    if mode == 'tags_add':
+                        existing = {r[0] for r in db.execute('SELECT tag FROM recording_tags WHERE recording=?', (key,))}
+                        if len(existing | selected) > 12: raise ValueError('A recording would exceed the 12-tag limit; no changes were saved')
+                        db.executemany('INSERT OR IGNORE INTO recording_tags VALUES(?,?)', [(key,t) for t in selected])
+                    else:
+                        db.executemany('DELETE FROM recording_tags WHERE recording=? AND tag=?', [(key,t) for t in selected])
+            self.audit(db, '', actor, 'bulk_' + mode, {k:v for k,v in values.items() if k != 'actor'})
+        if mode == 'delete': self.prune()
+        return {'ok': True, 'count': len(keys)}
+
     def action(self, values):
         actor = self.actor(values)
         action = values.get('action')
         if action == 'capabilities': return {'capabilities': self.capabilities(actor)}
+        if action == 'settings_read':
+            caps = self.capabilities(actor)
+            if not caps['settings_view']: raise PermissionError('Recording settings access is disabled')
+            return {'settings': self.settings(), 'capabilities': caps}
         if action == 'list': return self.list(actor)
         if action == 'settings': return self.configure(values.get('settings'), actor)
+        if action == 'bulk': return self.bulk(values, actor)
         if action in ('folder_create','folder_rename','folder_delete','tag_create','tag_rename','tag_delete'):
             return self.collection_action(values, actor)
         key = identifier(values.get('id'))

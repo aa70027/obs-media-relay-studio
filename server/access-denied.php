@@ -1,0 +1,3 @@
+<?php
+declare(strict_types=1);require_once __DIR__.'/config.php';require_once __DIR__.'/db.php';require_once __DIR__.'/helpers.php';require_once __DIR__.'/auth.php';$user=require_login(get_pdo());http_response_code(403);
+?><!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>دسترسی محدود</title><link rel="stylesheet" href="assets/css/style.css"><main class="container"><section class="card"><h1>دسترسی فعالی برای این حساب تعریف نشده است.</h1><p>مدیر سامانه باید نقش و مجوزهای حساب را تنظیم کند.</p><a href="logout.php">خروج از حساب</a></section></main></html>

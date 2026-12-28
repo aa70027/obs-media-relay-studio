@@ -1,6 +1,7 @@
 (() => {
   const section = document.createElement('section');
   section.dir = 'rtl';
+  section.id='studioTransferStatus';
   section.style.cssText = 'margin:18px auto;padding:16px;max-width:980px;border:1px solid #8bb7a9;border-radius:12px';
   const heading = document.createElement('h2');
   heading.textContent = 'وضعیت ضبط و ارسال';
@@ -53,7 +54,9 @@
     select(selected);
   }
   if (location.pathname.endsWith('/control.php') && !mount) return;
-  (mount || document.querySelector('main') || document.body).append(section);
+  const radar=new URLSearchParams(location.search).get('tab')==='radar';
+  ((radar?null:mount) || document.querySelector('main') || document.body).append(section);
+  if(radar)section.style.maxWidth='none';
   if (mount && location.pathname.endsWith('/control.php')) {
     const download = document.createElement('a');
     download.href = '/live/studio-download.php';

@@ -20,7 +20,7 @@
     back:'<path d="M5 12h14m-5-5 5 5-5 5"/>', close:'<path d="m6 6 12 12M18 6 6 18"/>',
     folder:'<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     folderPlus:'<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10v7m-3-3h6"/>',
-    tag:'<path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7" cy="7" r="1"/>', plus:'<path d="M12 4v16M4 12h16"/>',
+    tagRemove:'<path d="M3 3h8l10 10-8 8L3 11zM12 12h5"/><circle cx="7" cy="7" r="1"/>',tag:'<path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7" cy="7" r="1"/>', plus:'<path d="M12 4v16M4 12h16"/>',
     search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',refresh:'<path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5"/>',
     previous:'<path d="m9 5 7 7-7 7"/>',next:'<path d="m15 5-7 7 7 7"/>',
     final:'<path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16l-6-4zM9 9l2 2 4-4"/>',
@@ -40,17 +40,38 @@
   function showTip(event){const target=event.target.closest?.('[data-tooltip]');if(!target)return;tip.textContent=target.dataset.tooltip;tip.hidden=false;const box=target.getBoundingClientRect();tip.style.top=Math.max(6,box.top-tip.offsetHeight-8)+'px';tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,box.left+box.width/2-tip.offsetWidth/2))+'px';}
   document.addEventListener('mouseover',showTip);document.addEventListener('focusin',showTip);
   for(const name of ['mouseout','focusout','scroll'])document.addEventListener(name,()=>tip.hidden=true,true);
-  async function api(payload){const response=await fetch('/live/recordings-api.php',{method:payload?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:payload?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{},body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(16000)});const data=await response.json();if(!response.ok||data.error){const error=new Error(data.error||'عملیات ناموفق بود.');error.status=response.status;throw error;}return data;}
+  async function api(payload){const response=await fetch('/live/recordings-api.php'+(settings?'?settings=1':''),{method:payload?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:payload?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{},body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(16000)});const data=await response.json();if(!response.ok||data.error){const error=new Error(data.error||'عملیات ناموفق بود.');error.status=response.status;throw error;}return data;}
   function status(id,message,error=false){const node=$(id);node.textContent=message;node.classList.toggle('error',error);}
   if(settings){
     const form=$('recordingSettingsForm');
-    api().then(data=>{if(!data.capabilities.configure)throw Error('دسترسی مدیر اصلی لازم است.');for(const [key,value]of Object.entries(data.settings)){const node=form.elements.namedItem(key);if(node){if(node.type==='checkbox')node.checked=value;else node.value=value;}}status('recordingSettingsMessage','تنظیمات آماده است. فایل‌های نهایی از حذف خودکار محافظت می‌شوند.');}).catch(e=>status('recordingSettingsMessage',e.message,true));
+    api().then(data=>{if(!data.capabilities.settings_view)throw Error('دسترسی به تنظیمات ضبط مجاز نیست.');if(!data.capabilities.configure)for(const e of form.elements)e.disabled=true;for(const [key,value]of Object.entries(data.settings)){const node=form.elements.namedItem(key);if(node){if(node.type==='checkbox')node.checked=value;else node.value=value;}}status('recordingSettingsMessage','تنظیمات آماده است. فایل‌های نهایی از حذف خودکار محافظت می‌شوند.');}).catch(e=>status('recordingSettingsMessage',e.message,true));
     form.addEventListener('submit',async event=>{event.preventDefault();if(!form.reportValidity())return;const values={};for(const node of form.elements)if(node.name)values[node.name]=node.type==='checkbox'?node.checked:node.type==='number'?Number(node.value):node.value;if(values.user_recent>values.keep_recent)return status('recordingSettingsMessage','تعداد نمایش نباید بیشتر از تعداد نگهداری باشد.',true);const save=form.querySelector('button[type=submit]');save.disabled=true;try{await api({action:'settings',settings:values});status('recordingSettingsMessage','تنظیمات ذخیره شد.');}catch(e){status('recordingSettingsMessage',e.message,true);}finally{save.disabled=false;}});
   }
   if(!root)return;
   const params=new URLSearchParams(location.search), folder=params.get('folder'), tag=params.get('tag');
   const states={recording:'در حال ضبط',waiting:'در انتظار ساخت',processing:'در حال آماده‌سازی',ready:'آمادهٔ پخش',failed:'نیازمند بررسی'};
   const dialog=$('recordingDialog'),body=$('recordingDialogBody');let latest,busy=false,mutation=false,page=1;
+  const selected=new Set();let pageRows=[];
+  function selection(){
+    $('archiveSelectedCount').textContent=n(selected.size)+' فایل انتخاب‌شده';
+    $('archiveBulk').hidden=!latest?.capabilities.manage||!selected.size;
+    const box=$('archiveSelectPage'),count=pageRows.filter(r=>selected.has(r.id)).length;box.checked=!!pageRows.length&&count===pageRows.length;box.indeterminate=count>0&&count<pageRows.length;
+    $('archiveBulkDelete').disabled=latest?.items.some(r=>selected.has(r.id)&&['recording','processing'].includes(r.state));
+  }
+  $('archiveSelectPage').addEventListener('change',event=>{for(const r of pageRows){if(event.target.checked)selected.add(r.id);else selected.delete(r.id);}render();});
+  $('archiveClearSelection').addEventListener('click',()=>{selected.clear();render();});
+  function bulk(mode){
+    if(!selected.size||!latest.capabilities.manage)return;
+    const ids=[...selected];
+    if(ids.length>200)return status('recordingsMessage','در هر عملیات حداکثر ۲۰۰ فایل انتخاب کنید.',true);
+    const title={move:'انتقال گروهی به پوشه',tags_add:'افزودن برچسب به فایل‌ها',tags_remove:'برداشتن برچسب از فایل‌ها',delete:'حذف گروهی فایل‌ها'}[mode];
+    const form=el('form');modal(title).append(form);form.append(el('p',n(ids.length)+' فایل انتخاب شده است.','archive-help'));let input;
+    if(mode==='move'){const label=el('label','پوشهٔ مقصد');input=el('select');input.append(new Option('بدون پوشه — برداشتن از پوشهٔ فعلی',''));for(const f of latest.folders)input.append(new Option(f.name,f.id));label.append(input);form.append(label);}
+    else if(mode.startsWith('tags_')){input=field(form,'برچسب‌ها — جداشده با ویرگول','text','');input.maxLength=900;input.required=true;const options=el('datalist');options.id='archiveBulkTags';for(const t of latest.tags)options.append(new Option(t.name));input.setAttribute('list',options.id);form.append(options);form.append(el('p','برچسب‌های دیگر هر فایل حفظ می‌شوند.','archive-help'));}
+    else form.append(el('p','نسخهٔ تصویری و صوتی تمام فایل‌های انتخاب‌شده، حتی فایل‌های نهایی، برای همیشه حذف می‌شوند. این عملیات برگشت‌پذیر نیست.','archive-confirm'));
+    submitRow(form,mode==='delete'?'trash':'check');form.addEventListener('submit',async event=>{event.preventDefault();if(!form.reportValidity())return;const payload={action:'bulk',mode,ids};if(mode==='move')payload.folder_id=input.value||null;if(mode.startsWith('tags_'))payload.tags=input.value.split(/[,،\n]/).map(t=>t.trim()).filter(Boolean);if(await mutate(payload)){selected.clear();render();}});
+  }
+  for(const [id,mode]of [['archiveBulkMove','move'],['archiveBulkAddTag','tags_add'],['archiveBulkRemoveTag','tags_remove'],['archiveBulkDelete','delete']])$(id).addEventListener('click',()=>bulk(mode));
   $('recordingDialogClose').addEventListener('click',()=>dialog.close());dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
   function modal(title){tip.hidden=true;body.replaceChildren();$('recordingDialogTitle').textContent=title;status('recordingDialogError','');dialog.showModal();return body;}
   function field(form,label,type,value){const wrap=el('label',label),node=el('input');node.type=type;node.value=value??'';if(type==='text')node.maxLength=160;wrap.append(node);form.append(wrap);return node;}
@@ -69,15 +90,17 @@
     const q=normalize($('recordingsSearch').value),state=$('recordingsState').value;
     const rows=data.items.filter(r=>(!folder||r.folder_id===folder)&&(!tag||r.tags.some(t=>t.id===tag))&&(!state||state==='final'&&r.pinned||state==='temporary'&&!r.pinned||r.state===state)&&(!q||normalize([r.title,date(r.started),r.declared_by,folders.get(r.folder_id),...r.tags.map(t=>t.name)].join(' ')).includes(q)));
     rows.sort((a,b)=>$('recordingsOrder').value==='oldest'?a.started-b.started:b.started-a.started);
+    const allowed=new Set(data.capabilities.manage?data.items.map(r=>r.id):[]);for(const id of selected)if(!allowed.has(id))selected.delete(id);
     const size=Number($('recordingsPageSize').value),pages=Math.max(1,Math.ceil(rows.length/size));page=Math.max(1,Math.min(page,pages));const list=$('recordingsList');list.replaceChildren();let day='';
-    for(const row of rows.slice((page-1)*size,page*size)){const current=date(row.started);if(current!==day){day=current;const divider=el('tr','','archive-day'),cell=el('td',date(row.started));cell.colSpan=6;divider.append(cell);list.append(divider);}
+    pageRows=rows.slice((page-1)*size,page*size);selection();
+    for(const row of pageRows){const current=date(row.started);if(current!==day){day=current;const divider=el('tr','','archive-day'),cell=el('td',date(row.started));cell.colSpan=7;divider.append(cell);list.append(divider);}
       const tr=el('tr'),name=el('td'),file=el('div','','archive-file'),title=el('div');file.append(icon(el('span','','archive-file-icon'),row.has_video?'video':'audio'));title.append(el('strong',row.title||'ضبط '+clock(row.started)),el('small',row.pinned?'ذخیره‌شدهٔ نهایی':'فایل موقت',row.pinned?'is-final':''));file.append(title);name.append(file);
       const time=el('td');time.append(el('span',date(row.started)),el('small',clock(row.started)));const length=el('td');length.append(el('span',duration(row.ended-row.started),'archive-ltr'),el('small',bytes(row.video_bytes+row.audio_bytes),'archive-ltr'));const stateCell=el('td');stateCell.append(el('span',states[row.state]||row.state,'archive-state '+row.state));
       const meta=el('td'),chips=el('div','','archive-chips');if(row.folder_id){const a=el('a',folders.get(row.folder_id)||'پوشه','archive-folder-chip');a.href='recordings.php?folder='+row.folder_id;chips.append(a);}for(const t of row.tags.slice(0,3)){const a=el('a',t.name,'archive-tag');a.href='recordings.php?tag='+t.id;chips.append(a);}if(row.tags.length>3)chips.append(el('small','+'+n(row.tags.length-3)));if(!chips.children.length)chips.append(el('small','بدون پوشه و برچسب'));meta.append(chips);
       const actionCell=el('td'),actions=el('div','','archive-row-actions');if(row.state==='ready'){for(const [kind,value,play,down,label]of [['video',row.video_bytes,'live','videoDown','تصویر و صدا'],['audio',row.audio_bytes,'audio','audioDown','فقط صدا']])if(value){link(actions,play,'پخش '+label,'recordings.php?play='+row.id+'&kind='+kind);link(actions,down,'دانلود '+label,'recordings-media.php?id='+row.id+'&kind='+kind+'&download=1');}}
       if(data.capabilities.manage){button(actions,row.pinned?'edit':'final',row.pinned?'ویرایش مشخصات نهایی':'ذخیرهٔ نهایی فایل موقت',()=>finalize(row),row.pinned?'':'success');if(row.pinned)button(actions,'temporary','تبدیل فایل نهایی به موقت',()=>confirm('بازگشت به فایل موقت','حفاظت از حذف برداشته می‌شود. فایل موقت خارج از تعداد نگهداری، خودکار حذف خواهد شد.',{action:'unpin',id:row.id}));button(actions,'folder','پوشه، عنوان و برچسب‌ها',()=>organize(row));button(actions,row.visible?'eye':'eyeOff',row.visible?'مخفی کردن از کاربران':'نمایش به کاربران',()=>mutate({action:'visibility',id:row.id,visible:!row.visible}));if(['failed','waiting'].includes(row.state))button(actions,'refresh','بازسازی فایل',()=>confirm('بازسازی ضبط','فایل از قطعه‌های دریافتی آماده‌سازی می‌شود.',{action:'retry',id:row.id}));const remove=button(actions,'trash','حذف دائمی فایل',()=>confirm('حذف دائمی ضبط',`«${row.title||'ضبط '+date(row.started)}» همراه نسخهٔ تصویری و صوتی حذف شود؟ این عملیات برگشت‌پذیر نیست.`,{action:'delete',id:row.id}),'danger');remove.disabled=['recording','processing'].includes(row.state);}
-      button(actions,'info','جزئیات فایل',()=>info(row));actionCell.append(actions);tr.append(name,time,length,stateCell,meta,actionCell);list.append(tr);}
-    if(!rows.length){const tr=el('tr'),td=el('td','','archive-empty');td.colSpan=6;td.append(icon(el('span'),'library'),el('strong','فایلی پیدا نشد'),el('p','فیلترها را تغییر دهید یا منتظر ضبط بعدی بمانید.'));tr.append(td);list.append(tr);}
+      button(actions,'info','جزئیات فایل',()=>info(row));actionCell.append(actions);const checkCell=el('td','','archive-select-cell'),check=el('input');check.type='checkbox';check.checked=selected.has(row.id);check.hidden=!data.capabilities.manage;check.setAttribute('aria-label','انتخاب '+(row.title||'ضبط '+date(row.started)));check.addEventListener('change',()=>{if(check.checked)selected.add(row.id);else selected.delete(row.id);tr.classList.toggle('is-selected',check.checked);selection();});checkCell.append(check);tr.classList.toggle('is-selected',check.checked);tr.append(checkCell,name,time,length,stateCell,meta,actionCell);list.append(tr);}
+    if(!rows.length){const tr=el('tr'),td=el('td','','archive-empty');td.colSpan=7;td.append(icon(el('span'),'library'),el('strong','فایلی پیدا نشد'),el('p','فیلترها را تغییر دهید یا منتظر ضبط بعدی بمانید.'));tr.append(td);list.append(tr);}
     $('recordingsPageInfo').textContent='صفحهٔ '+n(page)+' از '+n(pages)+' · '+n(rows.length)+' فایل';$('recordingsPrevious').disabled=page<=1;$('recordingsNext').disabled=page>=pages;
     status('recordingsMessage',(data.free_bytes!=null?'فضای آزاد: '+bytes(data.free_bytes)+' · ':'')+'مرتب‌سازی و فیلتر فایل‌ها'+(data.last_error?' · '+data.last_error:''),!!data.last_error);
   }

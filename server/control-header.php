@@ -36,6 +36,7 @@ if (!isset($user, $activeTab, $todayLogins, $isLiveStreamRunning)) {
             <span class="top-stats-badge"><?php echo h((string)$todayLogins); ?></span>
         </div>
         <a class="btn ghost" href="admin.php">پنل مدیریت</a>
+        <?php if (zrmm_access_level($user, 'access') > 0 || zrmm_access_level($user, 'users') > 0): ?><a class="btn ghost" href="access.php<?php echo zrmm_access_level($user, 'access') > 0 ? '' : '?view=users'; ?>">مدیریت دسترسی‌ها</a><?php endif; ?>
         
         <a class="btn ghost live-entry-btn" href="live.php">
             <?php if ($isLiveStreamRunning): ?>

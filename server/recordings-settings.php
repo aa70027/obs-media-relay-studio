@@ -1,5 +1,5 @@
 <?php
-if (!isset($user) || !is_main_admin($user)) { http_response_code(403); exit('تنظیمات ضبط خودکار فقط برای مدیر اصلی در دسترس است.'); }
+if (!isset($user) || zrmm_access_level($user, 'recordings_settings') < 1) { http_response_code(403); exit('دسترسی به تنظیمات ضبط خودکار مجاز نیست.'); }
 require_once __DIR__ . '/recordings-lib.php';
 ?>
 <section class="card recording-settings" id="recordingSettings" data-csrf="<?php echo h($recordingsCsrf); ?>">
@@ -18,4 +18,4 @@ require_once __DIR__ . '/recordings-lib.php';
 <div class="form-actions"><button class="btn primary" type="submit">ذخیره تنظیمات ضبط</button><a class="btn ghost" href="recordings.php">مدیریت و مشاهدهٔ ضبط‌ها</a></div>
 </form><p id="recordingSettingsMessage" role="status">در حال دریافت تنظیمات…</p>
 </section>
-<script src="assets/js/recordings.js?v=1" defer></script>
+<script src="assets/js/recordings.js?v=4" defer></script>
