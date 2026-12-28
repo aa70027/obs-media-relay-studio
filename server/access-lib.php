@@ -47,7 +47,7 @@ function zrmm_access_home(array $user): string {
     foreach(['general','monitoring','radar','credit','history','settings','coding','bonding'] as $key)if(zrmm_access_level($user,$key))return 'control.php?tab='.$key;
     if(zrmm_access_level($user,'clients'))return 'control.php?tab=settings&settings_tab=windows';
     if(zrmm_access_level($user,'recordings_settings'))return 'control.php?tab=settings&settings_tab=recordings';
-    foreach(['users'=>'access.php?view=users','access'=>'access.php','archive'=>'recordings.php','live'=>'live.php','finance'=>'finance.php'] as $key=>$url)if(zrmm_access_level($user,$key))return $url;
+    foreach(['users'=>'access.php?view=users','access'=>'access.php','live'=>'live.php','archive'=>'recordings.php','finance'=>'finance.php'] as $key=>$url)if(zrmm_access_level($user,$key))return $url;
     return 'access-denied.php';
 }
 function zrmm_access_route(string $file,array $query,string $method,array $post=[]): array {

@@ -163,6 +163,21 @@ class ArchiveTests(unittest.TestCase):
         denied=dict(MAIN,archive_level=0)
         with self.assertRaises(PermissionError):self.archive.list(denied)
 
+    def test_base_role_archive_grant_overrides_legacy_visibility_switch(self):
+        self.options(show_users=False,show_subadmins=False,subadmins_manage=False)
+        self.send(1000);self.close();key=self.rows()[0]['id']
+        viewer=dict(USER,access_custom=False,archive_level=1,recordings_settings_level=0)
+        self.assertTrue(self.archive.capabilities(viewer)['view'])
+        self.assertFalse(self.archive.capabilities(viewer)['manage'])
+        self.assertEqual(len(self.archive.list(viewer)['items']),1)
+        with self.assertRaises(PermissionError):self.archive.action(dict(action='delete',id=key,actor=viewer))
+        self.act('visibility',key,visible=False)
+        self.assertEqual(self.archive.list(viewer)['items'],[])
+        self.assertIsNone(self.archive.allowed(key,viewer),'Per-file hidden flag remains enforced')
+        with self.assertRaises(PermissionError):self.archive.list(USER)
+        sub=dict(SUB,access_custom=False,archive_level=2)
+        self.assertTrue(self.archive.capabilities(sub)['manage'])
+
     @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg required')
     def test_real_muxed_and_raw_outputs(self):
         subprocess.run([self.ffmpeg,'-v','error','-y','-f','lavfi','-i','color=c=blue:s=320x180:r=25','-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t','2','-c:v','libx264','-threads','1','-c:a','aac','-f','mpegts',str(self.raw)],check=True)

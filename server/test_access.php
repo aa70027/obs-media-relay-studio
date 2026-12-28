@@ -30,5 +30,6 @@ check(!zrmm_access_allowed_route($specific,'recordings-api.php',['settings'=>'1'
 try{zrmm_access_check_ceiling($viewer,$editor['_access']);check(false,'ceiling');}catch(RuntimeException $e){check($e->getCode()===403,'ceiling rejects escalation');}
 check(zrmm_access_home(['role'=>'user','_access'=>['clients'=>1]])==='control.php?tab=settings&settings_tab=windows','clients-only landing');
 check(zrmm_access_home($none)==='access-denied.php','zero permission landing');
+check(zrmm_access_home(['role'=>'user','_access'=>['live'=>1,'archive'=>1]])==='live.php','ordinary viewers land on live playback');
 foreach([['sources'=>1],['sessions'=>1]] as $v){try{zrmm_access_permissions($v);check(false,'parent scope required');}catch(RuntimeException $e){check($e->getCode()===400,'parent scope required');}}
 echo json_encode(['ok'=>true,'checks'=>$checks]),"\n";

@@ -51,8 +51,8 @@
   },
   {
     "path": "docs/SERVER-ACCESS-DASHBOARD.md",
-    "bytes": 3928,
-    "sha256": "374fd4a93a8ed156611249d5d72e8fce785b44d7a9bea975f3b957f500e0d7c1"
+    "bytes": 4455,
+    "sha256": "b1ad3c70f6cd269df1a28145d27354701b1adeb3d8c8f22ada84a5f1a2752b9e"
   },
   {
     "path": "docs/WINDOWS-1.2.0.md",
@@ -137,7 +137,7 @@
   {
     "path": "server/access-lib.php",
     "bytes": 12183,
-    "sha256": "1c328f67f71412539e7ffdcd602c1dc74d538f8f443ddf189a0f47adaddd48e7"
+    "sha256": "ad8e9ee7506f792d4583fa50f75b50dc4a56d66981ad041dc3d1cb3cc767573d"
   },
   {
     "path": "server/access-policy.js",
@@ -376,8 +376,8 @@
   },
   {
     "path": "server/recordings-settings.php",
-    "bytes": 2554,
-    "sha256": "06a2b90a6c4282f273bc256d12c68a56826205b27dfbdd6aea57ed7b1e6afa14"
+    "bytes": 2986,
+    "sha256": "0458fa5d2ee755394ea1c1beca1859f197e5082036335016f3d0bbda981ea3c6"
   },
   {
     "path": "server/recordings.css",
@@ -396,8 +396,8 @@
   },
   {
     "path": "server/recordings.py",
-    "bytes": 36522,
-    "sha256": "7b896fb0ec896ffdbc428a3b23c568ae8fadbc17ac0d67abe1d95c1854b40856"
+    "bytes": 36512,
+    "sha256": "20d46f66fc182f4bece9220d41ca522d4b64f9173a29f0e1e4508daf8341b9ae"
   },
   {
     "path": "server/retire1312.php",
@@ -486,8 +486,8 @@
   },
   {
     "path": "server/test_access.php",
-    "bytes": 3140,
-    "sha256": "35145451b439625a381a45e0665db781ada8719db9115932ea45396f7c1dd7d5"
+    "bytes": 3273,
+    "sha256": "2390fef54446d1b2a6d54b7b72950d82851f49e81e444e67a7fd6719da5045ed"
   },
   {
     "path": "server/test_audio_handoff.py",
@@ -546,8 +546,8 @@
   },
   {
     "path": "server/test_recordings.py",
-    "bytes": 11781,
-    "sha256": "b01aa617b445688850e6204181a630d66948e7a4890d36b8696796aff74aceb2"
+    "bytes": 12821,
+    "sha256": "df54b52f57b83afd5857e9258b2efd4ec6af16d495b3ee24fca338908eea1637"
   },
   {
     "path": "server/test_reliable_upload.py",

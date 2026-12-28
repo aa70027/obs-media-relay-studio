@@ -99,9 +99,9 @@ class Recordings:
         legacy_view = main or (settings['show_subadmins'] if sub else settings['show_users'])
         legacy_manage = main or sub and settings['show_subadmins'] and settings['subadmins_manage']
         level = actor.get('archive_level', 2 if main or sub else 1)
-        custom = actor.get('access_custom') is True
-        return {'view': level >= 1 and (custom or legacy_view),
-                'manage': level >= 2 and (custom or legacy_manage),
+        scoped = 'archive_level' in actor
+        return {'view': level >= 1 and (scoped or legacy_view),
+                'manage': level >= 2 and (scoped or legacy_manage),
                 'configure': actor.get('recordings_settings_level', 2 if main else 0) >= 2,
                 'settings_view': actor.get('recordings_settings_level', 2 if main else 0) >= 1}
 
