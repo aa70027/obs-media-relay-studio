@@ -8,6 +8,7 @@ This server update adds multi-file archive operations, tile/table dashboard view
 - Radar retains its existing tiles and adds a live table with colored status indicators and detail navigation. Credit has the same view selector. The choice is saved separately for each tab in browser storage. Tables adapt to narrow screens.
 - The three Hakam/Asiatech link cards have independent display switches in Radar destination management. These flags control site visibility, not the diagnostic systemd workers.
 - The recording/upload status section appears at the bottom of Radar. The logged-in systems list starts collapsed and opens on demand.
+- General continues displaying the small Windows main-input preview. Clicking it opens `snapshot.php`, the existing two-camera gallery; its thumbnails are fetched on demand from Windows and each thumbnail opens the original image for that camera. Both the initial link and its periodic timestamp update use the gallery URL. Auto-refresh still runs every 10 seconds for up to 30 minutes. `server/install-general-camera-link.sh` restores this navigation on existing deployments without restarting the streaming origin; the 1.3.14 installer also preserves it.
 
 ## Roles and users
 

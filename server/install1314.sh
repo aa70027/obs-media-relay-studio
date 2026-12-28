@@ -13,6 +13,7 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir "$work/live"
 cp "$backup/control.php" "$work/live/control.php"
 python3 "$source_dir/upgrade1314.py" "$work"
+python3 "$source_dir/upgrade-general-camera-link.py" "$work"
 php -l "$work/live/control.php"
 php -l "$source_dir/input-preview.php"
 python3 -m py_compile "$source_dir/client_control.py"

@@ -8,7 +8,6 @@ s=raw.decode('utf-8-sig').replace('\r\n','\n')
 if 'id="deviceSnapshotStatus"' not in s:
     marker='<a id="deviceSnapshotLink" href="snapshot.php?ts='
     if s.count(marker)!=1: raise RuntimeError('General snapshot link marker missing')
-    s=s.replace(marker,'<a id="deviceSnapshotLink" href="input-preview.php?ts=',1)
     marker='<img id="deviceSnapshot" src="camera-current-image.php?ts='
     if s.count(marker)!=1: raise RuntimeError('General snapshot image marker missing')
     s=s.replace(marker,'<img id="deviceSnapshot" src="input-preview.php?ts=',1)
@@ -38,7 +37,6 @@ if 'id="deviceSnapshotStatus"' not in s:
     s=s.replace(marker,replacement,1)
     marker='snapshotLink.href = `snapshot.php?ts=${ts}`;'
     if s.count(marker)!=1: raise RuntimeError('General snapshot refreshed link marker missing')
-    s=s.replace(marker,'snapshotLink.href = `input-preview.php?ts=${ts}`;',1)
     updated=s.replace('\n',newline).encode('utf-8')
     if raw.startswith(b'\xef\xbb\xbf'): updated=b'\xef\xbb\xbf'+updated
     p.write_bytes(updated)

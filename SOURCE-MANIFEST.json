@@ -51,8 +51,8 @@
   },
   {
     "path": "docs/SERVER-ACCESS-DASHBOARD.md",
-    "bytes": 4455,
-    "sha256": "b1ad3c70f6cd269df1a28145d27354701b1adeb3d8c8f22ada84a5f1a2752b9e"
+    "bytes": 5012,
+    "sha256": "68f7c3019e6d12d220ddf11cf6f6b3f5174eeca22ebaaaf7c94a32b7215ad666"
   },
   {
     "path": "docs/WINDOWS-1.2.0.md",
@@ -230,6 +230,11 @@
     "sha256": "2ebffa7108748bc8670da6155baa21b476b4741c5966f3aefa78ebba829b4fc5"
   },
   {
+    "path": "server/install-general-camera-link.sh",
+    "bytes": 969,
+    "sha256": "f26ab9f4670dba9705fd7acea9bcf07fb65587d7c4215aa154266893a01c4baa"
+  },
+  {
     "path": "server/install-recordings.sh",
     "bytes": 3804,
     "sha256": "6fe6b31505da659516ed5b14ebbe7e11019097f84a728ea81527a357fd5e4254"
@@ -246,8 +251,8 @@
   },
   {
     "path": "server/install1314.sh",
-    "bytes": 1541,
-    "sha256": "30237f800f1ceb6c69d68b701db5ce4e3d355df34a49386b5a668f50fa9432ac"
+    "bytes": 1602,
+    "sha256": "51b355fee6604038a8b47aeac4688bd3bcca63c1485ba56b8ce4fd764d998939"
   },
   {
     "path": "server/nginx-recordings.conf",
@@ -615,6 +620,11 @@
     "sha256": "11002ddcf6bcf0bae7061a666d1fbf52342cef7f6a4a275f34e0cdb96a1c01b6"
   },
   {
+    "path": "server/upgrade-general-camera-link.py",
+    "bytes": 1117,
+    "sha256": "2b46466566be2f9bc8df9671840dcf8c8a507403a529278960bc9405c67f78a1"
+  },
+  {
     "path": "server/upgrade-recordings-origin.py",
     "bytes": 2376,
     "sha256": "1c9a15502dafc990f980b10624adec0553742a019db54eb52054d01058808f60"
@@ -641,8 +651,8 @@
   },
   {
     "path": "server/upgrade1314.py",
-    "bytes": 2869,
-    "sha256": "098aff8036835fdd3979f7b22f7b8b9f27c01a2405f6290c1cc52444b75713fc"
+    "bytes": 2708,
+    "sha256": "8700642c8e71a5607570cec07d6e23a1494cf0f98496f1f20183931b2dcdebf4"
   },
   {
     "path": "server/windows-camera-current.php",
