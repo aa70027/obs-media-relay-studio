@@ -81,7 +81,7 @@ function zrmm_access_route(string $file,array $query,string $method,array $post=
     if($file==='finance.php')return ['finance',$level];
     if(in_array($file,['snapshot.php','snapshot-copy-1.php','input-preview.php','windows-camera.php','camera-current-image.php','camera-second-image.php'],true))return ['general',$level];
     if(in_array($file,['live.php','radio.php','radio-temp.php','stream.php','radio-studio-status.php','radio-studio-stream.php','radio-status-proxy.php','studio-radio-ui.php'],true))return ['live',$level];
-    if(in_array($file,['logout.php','studio-download.php','index.php','access-denied.php','push-api.php','push-client.php'],true))return ['',0];
+    if(in_array($file,['logout.php','studio-download.php','index.php','access-denied.php','push-api.php','push-client.php','presence-api.php'],true))return ['',0];
     return ['settings',$level];
 }
 function zrmm_access_allowed_route(array $user,string $file,array $query,string $method,array $post=[]): bool {

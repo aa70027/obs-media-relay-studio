@@ -26,8 +26,8 @@
   },
   {
     "path": "README.md",
-    "bytes": 23158,
-    "sha256": "67d0168fca7ba43566a1aedf7b08f6341012b2d71fdfd405115b03440ef11832"
+    "bytes": 23263,
+    "sha256": "e803dc2a70390b47ed17b33ec7e95254ef75b71badf974ce25f3b83a4ff11001"
   },
   {
     "path": "WINDOWS-UPDATE-PLAN.md",
@@ -53,6 +53,11 @@
     "path": "docs/SERVER-ACCESS-DASHBOARD.md",
     "bytes": 5012,
     "sha256": "68f7c3019e6d12d220ddf11cf6f6b3f5174eeca22ebaaaf7c94a32b7215ad666"
+  },
+  {
+    "path": "docs/SERVER-SESSION-PRESENCE.md",
+    "bytes": 3667,
+    "sha256": "4c07fd82a18d03e9b004c21627d54f3f0984f2464a09996ff550aaeaf17e9880"
   },
   {
     "path": "docs/WINDOWS-1.2.0.md",
@@ -126,8 +131,8 @@
   },
   {
     "path": "server/access-api.php",
-    "bytes": 10237,
-    "sha256": "3e766a9d6b5a1487daaa3b916acc269b9a5f9233eec0b7df87ac752eeaa9aff4"
+    "bytes": 10405,
+    "sha256": "d9d068804ab803916509b911b04ccbc98eafadf703ebca2eaadd6fe630f73d26"
   },
   {
     "path": "server/access-denied.php",
@@ -136,8 +141,8 @@
   },
   {
     "path": "server/access-lib.php",
-    "bytes": 12183,
-    "sha256": "ad8e9ee7506f792d4583fa50f75b50dc4a56d66981ad041dc3d1cb3cc767573d"
+    "bytes": 12202,
+    "sha256": "23c20be139ab76231a515fdb9631410badba0d13a58f4f3af2a919f28b6ca04d"
   },
   {
     "path": "server/access-policy.js",
@@ -146,18 +151,18 @@
   },
   {
     "path": "server/access.css",
-    "bytes": 3950,
-    "sha256": "6ea05bb7ec5a075cb48a22039af42ed41d5f87c7587cd003f8c5f6c0533b40da"
+    "bytes": 4066,
+    "sha256": "03333d198c501911ab2b29875bfc91ca3c90c74663a40d7bdd93c1df07bd2f50"
   },
   {
     "path": "server/access.js",
-    "bytes": 10849,
-    "sha256": "beed613f2bb200709ee326cdea4c5b0ea4a6e1e926215fb9ddc31df616aee563"
+    "bytes": 11230,
+    "sha256": "795ef0e1622922f81b5853ae921788eaa33c528ec8e1937e46feb0f2e320f0c0"
   },
   {
     "path": "server/access.php",
-    "bytes": 2534,
-    "sha256": "077d3e58cc7330f204afd7bb136ad0048a6e11ddb19a6dfcf38488cf8c9670d1"
+    "bytes": 2690,
+    "sha256": "193cd776a8ce091263d7371ccbeb2d055aab82766256783522f9f1268bfec114"
   },
   {
     "path": "server/bridge-site.py",
@@ -191,8 +196,8 @@
   },
   {
     "path": "server/control-header.php",
-    "bytes": 3581,
-    "sha256": "05edfe088c42f892400a604ca3f911ce11c8e180d4e813276f51ed958395a5e9"
+    "bytes": 3563,
+    "sha256": "404c0988066fb01e98419d11796585b931e7cb7cdeb80d2004be262be7670b25"
   },
   {
     "path": "server/control.html",
@@ -238,6 +243,11 @@
     "path": "server/install-recordings.sh",
     "bytes": 3804,
     "sha256": "6fe6b31505da659516ed5b14ebbe7e11019097f84a728ea81527a357fd5e4254"
+  },
+  {
+    "path": "server/install-session-presence.sh",
+    "bytes": 3044,
+    "sha256": "df1ec47842b5e7d0253f3a85dca4d25147cd50e7d51ae72b56d93d9a534c704d"
   },
   {
     "path": "server/install.sh",
@@ -308,6 +318,16 @@
     "path": "server/player.js",
     "bytes": 4289,
     "sha256": "02743fdafa6b75db084534bc23948c422982de9e885a018b20fead258ac0826d"
+  },
+  {
+    "path": "server/presence-api.php",
+    "bytes": 1172,
+    "sha256": "b4be3b4fbf0be3130d9fb7ed260edc6ac9ac29ec2bdde5406c268f6109d3ecda"
+  },
+  {
+    "path": "server/presence.js",
+    "bytes": 1389,
+    "sha256": "884bff03f4abdfad981ec17d6dd0afcefae1a15158195b9f6f8ea1803cff9a80"
   },
   {
     "path": "server/push-api.php",
@@ -413,6 +433,11 @@
     "path": "server/seed-camera-defaults.py",
     "bytes": 2076,
     "sha256": "8d1482807393ca8bf44f9aea77374cc8badbfb1469e822a378093666ef114354"
+  },
+  {
+    "path": "server/session-presence.php",
+    "bytes": 8938,
+    "sha256": "f7081281c570c1f96acfa10825229650f65b19a655de8d8e26401f4b515a0aa6"
   },
   {
     "path": "server/site-monitor.js",
@@ -565,6 +590,11 @@
     "sha256": "5b5a94affe320b6d3aa273d047ecd24db92396e7ea0ea58ba75af9ad705ffeb1"
   },
   {
+    "path": "server/test_session_presence.php",
+    "bytes": 5783,
+    "sha256": "85e95ad5a018427269cd4321cabd44aa352efba011217a1bd23e654a543636a7"
+  },
+  {
     "path": "server/test_timeline.py",
     "bytes": 6578,
     "sha256": "c58d3705d9f329209206b6937803ffef1c474e194247ec37725d35638c882c36"
@@ -633,6 +663,11 @@
     "path": "server/upgrade-recordings.py",
     "bytes": 1691,
     "sha256": "7f250ec4364468a13db1ac04da5ff7de31ac6df51946d46b007b6b0d2a81b680"
+  },
+  {
+    "path": "server/upgrade-session-presence.py",
+    "bytes": 4521,
+    "sha256": "5c48abbe9af3a6105568d84d05a40bee129e0f40de04702ac71cbb77b3890c80"
   },
   {
     "path": "server/upgrade-site.py",

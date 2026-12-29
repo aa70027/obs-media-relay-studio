@@ -8,8 +8,9 @@ try {
     if($_SERVER['REQUEST_METHOD']==='GET'){
         $roles=$pdo->query('SELECT id,code,name,permissions,builtin,revision FROM access_roles ORDER BY builtin DESC,id')->fetchAll();
         foreach($roles as &$r){$r['id']=(int)$r['id'];$r['builtin']=(bool)$r['builtin'];$r['revision']=(int)$r['revision'];$r['permissions']=json_decode($r['permissions'],true);$r['editable']=!$r['builtin'];try{zrmm_access_check_ceiling($user,$r['permissions']);}catch(Throwable $e){$r['editable']=false;}}unset($r);
-        $members=$pdo->query('SELECT u.id,u.first_name,u.last_name,u.mobile,u.city,u.gender,u.role,u.is_active,COALESCE(m.role_id,r.id) AS access_role_id FROM users u LEFT JOIN access_user_roles m ON m.user_id=u.id LEFT JOIN access_roles r ON BINARY r.code=BINARY u.role ORDER BY u.id DESC')->fetchAll();
-        foreach($members as &$m){$m['id']=(int)$m['id'];$m['access_role_id']=(int)$m['access_role_id'];$m['is_active']=(bool)$m['is_active'];}unset($m);
+        zrmm_session_schema($pdo);
+        $members=$pdo->query('SELECT u.id,u.first_name,u.last_name,u.mobile,u.city,u.gender,u.role,u.is_active,u.last_seen_at,COALESCE(m.role_id,r.id) AS access_role_id FROM users u LEFT JOIN access_user_roles m ON m.user_id=u.id LEFT JOIN access_roles r ON BINARY r.code=BINARY u.role ORDER BY u.id DESC')->fetchAll();
+        foreach($members as &$m){$m['id']=(int)$m['id'];$m['access_role_id']=(int)$m['access_role_id'];$m['is_active']=(bool)$m['is_active'];$m['online']=zrmm_user_online($m);$m['last_seen_label']=$m['last_seen_at']?to_jalali_string($m['last_seen_at']):'—';}unset($m);
         echo json_encode(['ok'=>true,'roles'=>$roles,'members'=>$members,'sections'=>zrmm_access_sections(),'can_edit'=>zrmm_access_level($user,$scope)>=2,'user_id'=>(int)$user['id'],'ceiling'=>$user['_access']],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);exit;
     }
     if($_SERVER['REQUEST_METHOD']!=='POST')throw new RuntimeException('روش درخواست مجاز نیست.',405);

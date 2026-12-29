@@ -1,5 +1,7 @@
 # OBS Media Relay Studio
 
+Server update: [30-day browser logins and independent daily presence](docs/SERVER-SESSION-PRESENCE.md).
+
 Server update: [archive bulk actions, dashboard views and role permissions](docs/SERVER-ACCESS-DASHBOARD.md).
 
 Latest Windows update: [1.3.5 — preserve A/V timing across outages](docs/WINDOWS-1.3.5.md), available on the server and in GitHub Releases. حفظ هم‌زمانی صدا و تصویر پس از وقفه و ثبت زمان واقعی قطعه‌ها. الحفاظ على تزامن الصوت والفيديو بعد الانقطاع.

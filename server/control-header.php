@@ -31,7 +31,7 @@ if (!isset($user, $activeTab, $todayLogins, $isLiveStreamRunning)) {
         
     </div>
     <div class="top-actions">
-        <div class="top-stats-icon ui-icon-only" data-tooltip="کاربران لاگین امروز: <?php echo h((string)$todayLogins); ?>" aria-label="کاربران لاگین امروز">
+        <div class="top-stats-icon ui-icon-only" data-tooltip="کاربران آنلاین: <?php echo h((string)$todayLogins); ?>" aria-label="کاربران آنلاین">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg>
             <span class="top-stats-badge"><?php echo h((string)$todayLogins); ?></span>
         </div>
